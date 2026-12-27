@@ -93,6 +93,7 @@ def _stats(rows):
     ratio = fmean(r.net for r in rows) / sigma if sigma else None
     return {
         "sessions": n,
+        "return": equity - 1 if n else None,
         "cagr": equity ** (252 / n) - 1 if n > 1 else None,
         "stress_cagr": prod(1 + r.stress for r in rows) ** (252 / n) - 1 if n > 1 else None,
         "volatility": sigma * sqrt(252) if n > 1 else None,

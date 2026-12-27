@@ -153,7 +153,8 @@ def test_cli(monkeypatch, tmp_path, capsys):
     figures = {}
     for name in trend.SETS:
         stats = result[name]["record"]
-        figures[name] = {"sessions": stats["sessions"], "return": stats["years"]["2027"], "drawdown": stats["drawdown"]}
+        assert stats["return"] == pytest.approx(stats["years"]["2027"])
+        figures[name] = {k: stats[k] for k in ("sessions", "return", "drawdown")}
     assert (
         capsys.readouterr().out == "::notice title=futures-trend::" + json.dumps(figures, separators=(",", ":")) + "\n"
     )
