@@ -23,7 +23,7 @@ def session(bars: dict[int, dict]) -> Session:
     first = min(bars)
     opening = bars[first]["o"] if first <= 4 else None
     close = bars[max(bars)]["c"]
-    full = len(bars) >= 380 and 389 in bars
+    full = len(bars) >= 360 and 389 in bars
     if opening is None:
         return Session(full, None, close, [], [])
     prices, vwaps = [], []
