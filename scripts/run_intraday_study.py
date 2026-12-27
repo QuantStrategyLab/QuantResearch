@@ -25,8 +25,6 @@ CONFIG = ROOT / "config/market-data/intraday-us.json"
 SUMMARY = Path("intraday-summary.json")
 RECORD_START = date(2027, 1, 4)
 RECORD_SUMMARY = Path("intraday-record-summary.json")
-# 99.5th percentile of absolute daily returns, 2015-01-26 to 2025-07-24, fixed before the record.
-RECORD_SCALE = 0.0709
 START = date(2016, 1, 4)
 PAIRS = {
     "NASDAQ": ("QQQ", {1: "TQQQ", -1: "SQQQ"}),
@@ -434,13 +432,6 @@ def _record_stats(returns):
     return stats
 
 
-def _mixture(returns):
-    if len(returns) < 2:
-        return None
-    clipped = [max(-1, min(1, r / RECORD_SCALE)) for r in returns]
-    return fmean(prod(1 + rate * x for x in clipped) for rate in (0.025, 0.05, 0.1, 0.2, 0.35))
-
-
 def _record_sessions(reader, cutoff):
     # Fourteen full sessions before Jan 4, excluding Dec 24, Dec 25 and Jan 1.
     first = date(2026, 12, 10)
@@ -465,7 +456,7 @@ def _record_summary(series, spreads, counts, coverage):
     base = series["base"]
     drawdown = stats["base"]["drawdown"]
     return {
-        "rule_version": "intraday-nasdaq-v3",
+        "rule_version": "intraday-nasdaq-v4",
         "start": RECORD_START.isoformat(),
         "as_of": max(base).isoformat() if base else None,
         "sessions_used": coverage["used"],
@@ -473,7 +464,6 @@ def _record_summary(series, spreads, counts, coverage):
         "trades_by_etf": counts,
         "mean_half_spread_bps": means,
         "statistics": stats,
-        "e_value": _mixture(base.values()),
         "review_flags": {
             "spread_above_5bp": any(v > 5 for v in means.values() if v is not None),
             "drawdown_above_35pct": drawdown < -0.35 if drawdown is not None else None,
