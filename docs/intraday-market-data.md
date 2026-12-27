@@ -1,7 +1,7 @@
 # Intraday market data research
 
 Dispatch **Intraday market data study** manually on `main`. The Linux job reads
-Alpaca SIP using protected credentials. It places no orders. Neither mode
+Alpaca SIP using protected credentials. It places no orders. No mode
 certifies point-in-time coverage or readiness to trade.
 
 ## Access probe
@@ -55,6 +55,22 @@ the past. Four workers share a ceiling of 190 study starts per minute,
 including retries for transport errors, HTTP 429 and 5xx after 5, 20 and 60
 seconds. A fatal error stops new requests and reports a code, coverage and
 attempt and retry counts without performance.
+
+## Monthly NASDAQ record
+
+Run `scripts/run_intraday_study.py --mode record` on a protected Linux
+runner on main. Each run replays QQQ signals and TQQQ/SQQQ quoted fills
+from 2027-01-04 through the study cutoff. Earlier bars supply only the
+14-session history and previous close. The script keeps no state.
+
+`intraday-record-summary.json` reports aggregate results for base fills,
+slow fills, an extra 1 bp per side and each base leg. Returns are compounded
+fractions. Volatility uses 252 sessions per year. Periods with fewer than
+two sessions have null returns. An ETF mean half-spread above 5 bp or a
+base drawdown over 35% flags a review only. The base mixture e-value measures the
+evidence that the rule earns money and may be read at any time; 20 is the
+threshold. Its scale was fixed from returns before the record.
+Failures write only an error code.
 
 ## Monthly futures trend record
 
