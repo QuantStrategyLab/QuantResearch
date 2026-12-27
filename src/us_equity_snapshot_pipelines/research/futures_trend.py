@@ -38,7 +38,7 @@ def _target(ends, changes):
 
 
 def replay(prices, next_session):
-    """Yield from the first full holding day. The next session supplies only a calendar boundary."""
+    """Yield from the first execution day. The next session supplies only a calendar boundary."""
     days = sorted(prices["SPY"])
     changes, ends = [], []
     index = [1.0] * len(EXPENSE)
@@ -51,18 +51,18 @@ def replay(prices, next_session):
         row = [prices[s][day] / prices[s][prior] - 1 + fee * years - bill for s, fee in EXPENSE.items()]
         changes.append(row)
         index = [x * (1 + r) for x, r in zip(index, row, strict=True)]
-        drift = [w * (1 + r) for w, r in zip(held, row, strict=True)]
+        gross = _dot(held, row)
+        drift = [w * (1 + r) / (1 + gross) for w, r in zip(held, row, strict=True)]
         traded = sum(abs(t - w) for t, w in zip(pending, drift, strict=True)) if pending else 0.0
         cost = 0.001 * sum(map(abs, held)) * years + 0.0003 * traded
-        gross = _dot(held, row)
         target = None
         if day.month != following.month:
             ends.append(index)
             if len(ends) >= 13:
                 target = _target(ends, changes)
+        active = active or pending is not None
         if active:
             yield Session(day, gross - cost, gross - 3 * cost, held, traded, target)
-        active = active or pending is not None
         held, pending = pending or drift, target
 
 
@@ -101,7 +101,7 @@ def summary(prices, next_session):
     for row in replay(prices, next_session):
         (history if row.day < RECORD_START else record).append(row)
     return {
-        "rule_version": "futures-trend-v1",
+        "rule_version": "futures-trend-v2",
         "as_of": max(prices["SPY"]).isoformat(),
         "history": _stats(history),
         "record": {

@@ -72,7 +72,7 @@ plus its 0.14% annual expense. Expenses accrue by calendar days over 365.
 At month end, average the signs of 1-, 3- and 12-month compounded returns
 and divide by 63-session volatility. Scale with 126-session covariance to
 10% annual volatility, capped at 3 times gross notional. Rebalance at the
-next close. Charge 3 bp on turnover and 0.10% annually on held notional.
+next close. Between rebalances, weights drift with prices and sleeve capital. Charge 3 bp on turnover and 0.10% annually on held notional.
 Stress triples both costs.
 
 After warm-up, history ends before 2027-01-04. The record carries positions
