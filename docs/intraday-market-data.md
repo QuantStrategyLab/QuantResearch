@@ -64,7 +64,10 @@ New York session. It keeps no state and places no orders. Missing sessions
 stop the run with an error code only. The bundled XNYS schedule covers
 2016–2035 and needs updating for exceptional closures.
 
-SPY, EFA, IEF, TLT, GLD, USO, FXE and FXY stand in for futures. Add back
+Twenty-five funds stand in for futures: nine stock, four bond, six
+commodity and six currency markets. The main line holds all of them, so no
+market is chosen. The first eight, chosen by hand, are reported beside it
+(SPY, EFA, IEF, TLT, GLD, USO, FXE and FXY). Add back
 each fund's expense and subtract the bill return. The only change from
 research is replacing the three-month bill rate with BIL total return
 plus its 0.14% annual expense. Expenses accrue by calendar days over 365.
@@ -77,6 +80,6 @@ Stress triples both costs.
 
 After warm-up, history ends before 2027-01-04. The record carries positions
 across that date. The 90-day artifact `futures-trend-summary.json` reports
-both periods separately, with monthly returns, month-end targets and total
+both sets and both periods separately, with monthly returns, month-end targets and total
 turnover only for the record. Returns are fractions, including partial
 months and years. Periods with fewer than two sessions have null returns.

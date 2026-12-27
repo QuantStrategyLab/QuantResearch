@@ -4,13 +4,14 @@ import json
 import os
 import sys
 from datetime import date, datetime, timedelta
+from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src" / "us_equity_snapshot_pipelines"
 sys.path[:0] = [str(PACKAGE), str(PACKAGE / "research")]
 from market_data.alpaca import NEW_YORK, Alpaca, ReadError
-from futures_trend import EXPENSE, summary
+from futures_trend import EXPENSE, SETS, summary
 
 START = date(2016, 1, 4)
 CONFIG = ROOT / "config/market-data/intraday-us.json"
@@ -87,13 +88,13 @@ def main():
                 print(result["error_code"], file=out)
             else:
                 print(f"### Futures trend through {result['as_of']}\n", file=out)
-                print("|Period|Sessions|CAGR|Stress CAGR|Volatility|Sharpe|t|Drawdown|", file=out)
-                print("|---|---|---|---|---|---|---|---|", file=out)
-                for name in ("history", "record"):
-                    keys = ("cagr", "stress_cagr", "volatility", "sharpe", "t", "drawdown")
-                    stats = result[name]
+                print("|Markets|Period|Sessions|CAGR|Stress CAGR|Volatility|Sharpe|t|Drawdown|", file=out)
+                print("|---|---|---|---|---|---|---|---|---|", file=out)
+                keys = ("cagr", "stress_cagr", "volatility", "sharpe", "t", "drawdown")
+                for name, period in product(SETS, ("history", "record")):
+                    stats = result[name][period]
                     cells = ["—" if stats[k] is None else f"{stats[k]:.4f}" for k in keys]
-                    print(name, stats["sessions"], *cells, sep="|", file=out)
+                    print(name, period, stats["sessions"], *cells, sep="|", file=out)
     return int("error_code" in result)
 
 

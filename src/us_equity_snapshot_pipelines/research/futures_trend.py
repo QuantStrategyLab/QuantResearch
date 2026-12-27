@@ -6,7 +6,14 @@ from math import prod, sqrt
 from statistics import fmean, stdev
 from typing import NamedTuple
 
-EXPENSE = dict(SPY=0.0009, EFA=0.0032, IEF=0.0015, TLT=0.0015, GLD=0.004, USO=0.007, FXE=0.004, FXY=0.004)
+EXPENSE = dict(
+    **dict(SPY=0.0009, QQQ=0.002, IWM=0.0019, EFA=0.0032, EEM=0.007, EWJ=0.005, EWG=0.005, EWU=0.005, EWZ=0.0059),
+    **dict(SHY=0.0015, IEI=0.0015, IEF=0.0015, TLT=0.0015),
+    **dict(GLD=0.004, SLV=0.005, USO=0.007, UNG=0.0106, DBA=0.0085, DBB=0.0077),
+    **dict(FXE=0.004, FXY=0.004, FXB=0.004, FXA=0.004, FXC=0.004, FXF=0.004),
+)
+# All markets need no choice. The first eight were chosen by hand and stay for comparison.
+SETS = {"all_markets": tuple(EXPENSE), "first_eight": ("SPY", "EFA", "IEF", "TLT", "GLD", "USO", "FXE", "FXY")}
 RECORD_START = date(2027, 1, 4)
 
 
@@ -37,18 +44,18 @@ def _target(ends, changes):
     return [x * scale for x in raw]
 
 
-def replay(prices, next_session):
+def replay(prices, next_session, markets):
     """Yield from the first execution day. The next session supplies only a calendar boundary."""
     days = sorted(prices["SPY"])
     changes, ends = [], []
-    index = [1.0] * len(EXPENSE)
-    held = [0.0] * len(EXPENSE)
+    index = [1.0] * len(markets)
+    held = [0.0] * len(markets)
     pending = None
     active = False
     for (prior, day), following in zip(pairwise(days), days[2:] + [next_session], strict=True):
         years = (day - prior).days / 365
         bill = prices["BIL"][day] / prices["BIL"][prior] - 1 + 0.0014 * years
-        row = [prices[s][day] / prices[s][prior] - 1 + fee * years - bill for s, fee in EXPENSE.items()]
+        row = [prices[s][day] / prices[s][prior] - 1 + EXPENSE[s] * years - bill for s in markets]
         changes.append(row)
         index = [x * (1 + r) for x, r in zip(index, row, strict=True)]
         gross = _dot(held, row)
@@ -96,20 +103,26 @@ def _stats(rows):
     }
 
 
-def summary(prices, next_session):
+def _report(prices, next_session, markets):
     history, record = [], []
-    for row in replay(prices, next_session):
+    for row in replay(prices, next_session, markets):
         (history if row.day < RECORD_START else record).append(row)
     return {
-        "rule_version": "futures-trend-v2",
-        "as_of": max(prices["SPY"]).isoformat(),
         "history": _stats(history),
         "record": {
             **_stats(record),
             "monthly_returns": _periods(record, 7),
             "target_weights": {
-                r.day.isoformat(): dict(zip(EXPENSE, r.target, strict=True)) for r in record if r.target
+                r.day.isoformat(): dict(zip(markets, r.target, strict=True)) for r in record if r.target
             },
             "traded_notional": sum(r.traded for r in record),
         },
+    }
+
+
+def summary(prices, next_session):
+    return {
+        "rule_version": "futures-trend-v3",
+        "as_of": max(prices["SPY"]).isoformat(),
+        **{name: _report(prices, next_session, markets) for name, markets in SETS.items()},
     }

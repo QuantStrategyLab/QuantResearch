@@ -17,7 +17,8 @@ FIXTURE = Path(__file__).parent / "fixtures/futures-trend.csv"
 def synthetic(days):
     rng = Random(142)
     prices = {}
-    for symbol in ("SPY", "EFA", "IEF", "TLT", "GLD", "USO", "FXE", "FXY", "BIL"):
+    first = trend.SETS["first_eight"]
+    for symbol in (*first, "BIL", *(s for s in trend.EXPENSE if s not in first)):
         value = 100
         series = prices[symbol] = {}
         for i, day in enumerate(days):
@@ -37,7 +38,7 @@ def sample():
 
 
 def replay(prices):
-    return list(trend.replay(prices, max(prices["SPY"]) + timedelta(days=1)))
+    return list(trend.replay(prices, max(prices["SPY"]) + timedelta(days=1), trend.SETS["first_eight"]))
 
 
 def test_reference():
@@ -71,22 +72,24 @@ def test_timing_and_no_lookahead():
 def test_record_boundary_and_summary():
     days = list(job.sessions(datetime(2027, 2, 1, 10)))[-740:]
     prices = synthetic(days[:-1])
-    result = trend.summary(prices, days[-1])
-    rows = list(trend.replay(prices, days[-1]))
+    result = trend.summary(prices, days[-1])["first_eight"]
+    rows = list(trend.replay(prices, days[-1], trend.SETS["first_eight"]))
     record = result["record"]
     i = next(i for i, r in enumerate(rows) if r.day == date(2027, 1, 4))
     assert result["history"]["sessions"] == i
     assert record["sessions"] == len(rows) - i
     assert rows[i].traded > 0 and rows[i + 1].held == rows[i - 1].target
     assert record["traded_notional"] == rows[i].traded
-    assert record["target_weights"] == {"2027-01-29": dict(zip(trend.EXPENSE, rows[-1].target, strict=True))}
+    assert record["target_weights"] == {
+        "2027-01-29": dict(zip(trend.SETS["first_eight"], rows[-1].target, strict=True))
+    }
     assert record["monthly_returns"]["2027-01"] == record["years"]["2027"]
     assert record["stress_cagr"] < record["cagr"]
     assert "monthly_returns" not in result["history"]
     assert "price" not in json.dumps(result)
     for count in (0, 1):
         subset = {s: {d: v for d, v in p.items() if d < rows[i + count].day} for s, p in prices.items()}
-        short = trend.summary(subset, rows[i + count].day)["record"]
+        short = trend.summary(subset, rows[i + count].day)["first_eight"]["record"]
         assert short["sessions"] == count
         assert short["sharpe"] is short["cagr"] is short["stress_cagr"] is None
 
@@ -148,8 +151,8 @@ def test_cli(monkeypatch, tmp_path):
     assert job.main() == 0
     result = json.loads(job.SUMMARY.read_text())
     assert result["as_of"] == "2027-02-01"
-    assert set(result) == {"rule_version", "as_of", "history", "record"}
-    assert "record|" in path.read_text()
+    assert set(result) == {"rule_version", "as_of", *trend.SETS}
+    assert "all_markets|record|" in path.read_text()
     assert str(prices["SPY"][days[-1]]) not in job.SUMMARY.read_text() + path.read_text()
 
     def failure(*args):
@@ -159,3 +162,11 @@ def test_cli(monkeypatch, tmp_path):
     assert job.main() == 1
     assert json.loads(job.SUMMARY.read_text()) == {"error_code": "RECORD_ERROR"}
     assert "private details" not in path.read_text()
+
+
+def test_all_markets_line():
+    days = list(job.sessions(datetime(2027, 2, 1, 10)))[-740:]
+    result = trend.summary(synthetic(days[:-1]), days[-1])
+    targets = result["all_markets"]["record"]["target_weights"]["2027-01-29"]
+    assert tuple(targets) == tuple(trend.EXPENSE) and len(targets) == 25
+    assert result["all_markets"]["history"]["cagr"] != result["first_eight"]["history"]["cagr"]
