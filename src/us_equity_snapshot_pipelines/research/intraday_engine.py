@@ -109,7 +109,7 @@ class Decision(NamedTuple):
     check: datetime | None = None
 
 
-def _signal(market: Market, check: datetime) -> str | None:
+def signal(market: Market, check: datetime) -> str | None:
     # Never condition a morning decision on the final bar count or 15:59.
     # The study can retrospectively exclude a day we already traded.
     stop = (check.hour * 60 + check.minute) - 570
@@ -119,16 +119,17 @@ def _signal(market: Market, check: datetime) -> str | None:
     return FUNDS[dict(targets).get(check.time(), 0)]
 
 
-def _closing_reason(market: Market, account: Account, close: datetime) -> str | None:
+def closing_reason(market: Market, allowed: bool, loss: int, limit: int, locked: bool) -> str | None:
+    close = datetime.combine(market.now.date(), market.close, market.now.tzinfo)
     if market.close < time(16):
         return "early_close"
     if market.now >= close - timedelta(minutes=2):
         return "session_end"
-    if not account.open_allowed:
+    if not allowed:
         return "close_only"
-    if account.loss_cents >= account.loss_limit_cents:
+    if loss >= limit:
         return "loss_limit"
-    if account.evidence and account.evidence.locked:
+    if locked:
         return "locked"
     return None
 
@@ -195,7 +196,7 @@ def _plan(
         return _drain(market, account, "pending_exit", blocked, buys, available)
 
     ready = check is not None and check <= market.through <= market.now
-    target = _signal(market, check) if ready else None
+    target = signal(market, check) if ready else None
     if ready and account.fund and target != account.fund:
         return _drain(market, account, "signal_exit", blocked, buys, available)
 
@@ -224,13 +225,20 @@ def _review(now: datetime, close: datetime, account: Account, blocked: str | Non
     return blocked
 
 
+def latest_check(now: datetime) -> datetime | None:
+    latest = next((t for t in reversed(CHECKS) if t <= now.time()), None)
+    return datetime.combine(now.date(), latest, now.tzinfo) if latest else None
+
+
 def step(market: Market, account: Account) -> Decision:
     """Recompute from facts on every call, including between scheduled checks."""
     now = market.now
     close = datetime.combine(now.date(), market.close, now.tzinfo)
-    latest = next((t for t in reversed(CHECKS) if t <= now.time()), None)
-    check = datetime.combine(now.date(), latest, now.tzinfo) if latest else None
-    closing = _closing_reason(market, account, close)
+    check = latest_check(now)
+    closing = closing_reason(
+        market, account.open_allowed, account.loss_cents, account.loss_limit_cents,
+        bool(account.evidence and account.evidence.locked),
+    )
     buys = [o for o in account.orders if o.side == "buy"]
     sells = [o for o in account.orders if o.side == "sell"]
     reserved = sum(o.remaining for o in sells)
