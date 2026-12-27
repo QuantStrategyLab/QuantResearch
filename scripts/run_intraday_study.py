@@ -1,4 +1,4 @@
-"""Run the manual intraday access probe or quoted-fill study and publish aggregate statistics only."""
+"""Run the intraday probe, study or monthly record and publish aggregate statistics only."""
 
 from __future__ import annotations
 
@@ -19,10 +19,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src" / "us_equity_snapshot_pipelines"))
 sys.path.insert(0, str(ROOT / "src" / "us_equity_snapshot_pipelines" / "research"))
 from market_data.alpaca import NEW_YORK, QUOTE_WINDOW_SECONDS, SESSION_MINUTES, Alpaca, Quote, ReadError
-from intraday_noise_area import FLAT, evaluate, session
+from intraday_noise_area import FLAT, LOOKBACK, evaluate, session
 
 CONFIG = ROOT / "config/market-data/intraday-us.json"
 SUMMARY = Path("intraday-summary.json")
+RECORD_START = date(2027, 1, 4)
+RECORD_SUMMARY = Path("intraday-record-summary.json")
+# 99.5th percentile of absolute daily returns, 2015-01-26 to 2025-07-24, fixed before the record.
+RECORD_SCALE = 0.0709
 START = date(2016, 1, 4)
 PAIRS = {
     "NASDAQ": ("QQQ", {1: "TQQQ", -1: "SQQQ"}),
@@ -293,7 +297,7 @@ def _fill_day(reader, pair, day, targets):
         raise
 
 
-def _run_pair(pool, reader, name, sessions, calendar, coverage, cutoff):
+def _collect_pair(pool, reader, name, sessions, calendar, coverage, start=None):
     _, pair = PAIRS[name]
     series = defaultdict(dict)
     spreads = {symbol: defaultdict(list) for symbol in pair.values()}
@@ -305,11 +309,13 @@ def _run_pair(pool, reader, name, sessions, calendar, coverage, cutoff):
     for year, group in groupby(evaluate(sessions, calendar), key=lambda row: row[0].year):
         jobs = []
         for day, category, targets, _ in group:
+            if start and day < start:
+                continue
             if targets:
                 jobs.append((day, targets))
             else:
                 coverage[category] += 1
-                coverage["dropped"] += int(category != "warmup")
+                coverage["dropped"] += int(start is not None or category != "warmup")
         for result in pool.map(run, jobs):
             if result is None:
                 continue
@@ -320,6 +326,11 @@ def _run_pair(pool, reader, name, sessions, calendar, coverage, cutoff):
             _returns(series, day, base, slow)
             coverage["used"] += 1
         print(f"{name} {year} sessions={len(jobs)} requests={reader.request_count}", flush=True)
+    return series, spreads, counts
+
+
+def _run_pair(pool, reader, name, sessions, calendar, coverage, cutoff):
+    series, spreads, counts = _collect_pair(pool, reader, name, sessions, calendar, coverage)
     return _report(name, series, spreads, counts, coverage, cutoff), series["base"]
 
 
@@ -407,6 +418,94 @@ def study(env):
     return result
 
 
+def _record_stats(returns):
+    stats = statistics_by_year(returns)
+    del stats["years"]
+    enough = len(returns) > 1
+    stats["return"] = prod(1 + r for r in returns.values()) - 1 if enough else None
+    stats["volatility"] = stdev(returns.values()) * sqrt(252) if enough else None
+    if not stats["volatility"]:
+        stats["sharpe"] = stats["t"] = None
+    monthly = {}
+    for month, days in groupby(returns, lambda d: d.isoformat()[:7]):
+        factors = [1 + returns[d] for d in days]
+        monthly[month] = prod(factors) - 1 if len(factors) > 1 else None
+    stats["monthly_returns"] = monthly
+    return stats
+
+
+def _mixture(returns):
+    if len(returns) < 2:
+        return None
+    clipped = [max(-1, min(1, r / RECORD_SCALE)) for r in returns]
+    return fmean(prod(1 + rate * x for x in clipped) for rate in (0.025, 0.05, 0.1, 0.2, 0.35))
+
+
+def _record_sessions(reader, cutoff):
+    # Fourteen full sessions before Jan 4, excluding Dec 24, Dec 25 and Jan 1.
+    first = date(2026, 12, 10)
+    sessions = {}
+    while True:
+        batch = {d: session(bars) for d, bars in reader.bar_sessions("QQQ", first, cutoff, adjustment="split")}
+        sessions.update(batch)
+        warm = sum(s.full and s.opening is not None for d, s in sessions.items() if d < RECORD_START)
+        if warm >= LOOKBACK or not batch:
+            return sessions
+        # Backfill only if missing or dropped sessions left too little history.
+        cutoff = first - timedelta(days=1)
+        first -= timedelta(days=7)
+
+
+def _record_summary(series, spreads, counts, coverage):
+    stats = {key: _record_stats(series[key]) for key in ("base", "slow", "extra_1bp", "long", "short")}
+    means = {
+        symbol: fmean(side for sides in years.values() for side in sides) if years else None
+        for symbol, years in spreads.items()
+    }
+    base = series["base"]
+    drawdown = stats["base"]["drawdown"]
+    return {
+        "rule_version": "intraday-nasdaq-v3",
+        "start": RECORD_START.isoformat(),
+        "as_of": max(base).isoformat() if base else None,
+        "sessions_used": coverage["used"],
+        "sessions_dropped": coverage["dropped"],
+        "trades_by_etf": counts,
+        "mean_half_spread_bps": means,
+        "statistics": stats,
+        "e_value": _mixture(base.values()),
+        "review_flags": {
+            "spread_above_5bp": any(v > 5 for v in means.values() if v is not None),
+            "drawdown_above_35pct": drawdown < -0.35 if drawdown is not None else None,
+        },
+    }
+
+
+def record(env, cutoff):
+    coverage = _coverage()
+    try:
+        if cutoff < RECORD_START:
+            symbols = PAIRS["NASDAQ"][1].values()
+            return _record_summary(defaultdict(dict), {s: {} for s in symbols}, dict.fromkeys(symbols, 0), coverage)
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        _check_profile(config)
+        reader = Alpaca(config, env, study=True)
+        sessions = _record_sessions(reader, cutoff)
+        calendar = {day: item.full for day, item in sessions.items()}
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            try:
+                data = _collect_pair(pool, reader, "NASDAQ", sessions, calendar, coverage, RECORD_START)
+            finally:
+                reader.stopped.set()
+        result = _record_summary(*data, coverage)
+        json.dumps(result, allow_nan=False)
+        return result
+    except ReadError as exc:
+        return {"error_code": str(exc)}
+    except Exception:
+        return {"error_code": "RECORD_ERROR"}
+
+
 def main() -> int:
     if (
         os.getenv("GITHUB_ACTIONS") != "true"
@@ -414,6 +513,10 @@ def main() -> int:
         or os.getenv("GITHUB_REF") != "refs/heads/main"
     ):
         raise SystemExit("CLOUD_ONLY")
+    if sys.argv[1:] == ["--mode", "record"]:
+        result = record(os.environ, datetime.now(NEW_YORK).date() - timedelta(days=2))
+        RECORD_SUMMARY.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        return int("error_code" in result)
     if sys.argv[1:] == ["--mode", "study"]:
         result = study(os.environ)
     elif sys.argv[1:] == ["--mode", "probe"]:
