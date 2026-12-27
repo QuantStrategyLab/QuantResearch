@@ -94,7 +94,6 @@ def test_backfill_uses_only_earlier_days_and_excludes_extra_history(reader):
     for stats in record["statistics"].values():
         assert stats["monthly_returns"] == {"2027-01": None}
         assert all(stats[k] is None for k in ("return", "volatility", "sharpe", "t", "drawdown"))
-    assert record["e_value"] is None
 
 
 def test_empty_and_before_start(reader):
@@ -106,12 +105,7 @@ def test_empty_and_before_start(reader):
     assert not reader.quotes
 
 
-def test_mixture_and_month_boundaries():
-    rates = (0.025, 0.05, 0.1, 0.2, 0.35)
-    assert study._mixture([0.2, -study.RECORD_SCALE / 2]) == pytest.approx(
-        sum((1 + r) * (1 - r / 2) for r in rates) / 5
-    )
-    assert study._mixture([0.2]) is None
+def test_month_boundaries():
     stats = study._record_stats({START: 0.1, date(2027, 2, 1): -0.4})
     assert stats["monthly_returns"] == {"2027-01": None, "2027-02": None}
     assert stats["drawdown"] == pytest.approx(-0.4)

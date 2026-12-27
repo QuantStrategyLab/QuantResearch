@@ -67,10 +67,7 @@ from 2027-01-04 through the study cutoff. Earlier bars supply only the
 slow fills, an extra 1 bp per side and each base leg. Returns are compounded
 fractions. Volatility uses 252 sessions per year. Periods with fewer than
 two sessions have null returns. An ETF mean half-spread above 5 bp or a
-base drawdown over 35% flags a review only. The base mixture e-value measures the
-evidence that the rule earns money and may be read at any time; 20 is the
-threshold. Its scale was fixed from returns before the record.
-Failures write only an error code.
+base drawdown over 35% flags a review only.Failures write only an error code.
 
 ## Monthly futures trend record
 
