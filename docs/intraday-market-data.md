@@ -55,3 +55,28 @@ the past. Four workers share a ceiling of 190 study starts per minute,
 including retries for transport errors, HTTP 429 and 5xx after 5, 20 and 60
 seconds. A fatal error stops new requests and reports a code, coverage and
 attempt and retry counts without performance.
+
+## Monthly futures trend record
+
+On day 3 of each month or on manual dispatch from main, the record job
+replays adjusted daily closes from 2016-01-04 through the last completed
+New York session. It keeps no state and places no orders. Missing sessions
+stop the run with an error code only. The bundled XNYS schedule covers
+2016–2035 and needs updating for exceptional closures.
+
+SPY, EFA, IEF, TLT, GLD, USO, FXE and FXY stand in for futures. Add back
+each fund's expense and subtract the bill return. The only change from
+research is replacing the three-month bill rate with BIL total return
+plus its 0.14% annual expense. Expenses accrue by calendar days over 365.
+
+At month end, average the signs of 1-, 3- and 12-month compounded returns
+and divide by 63-session volatility. Scale with 126-session covariance to
+10% annual volatility, capped at 3 times gross notional. Rebalance at the
+next close. Charge 3 bp on turnover and 0.10% annually on held notional.
+Stress triples both costs.
+
+After warm-up, history ends before 2027-01-04. The record carries positions
+across that date. The 90-day artifact `futures-trend-summary.json` reports
+both periods separately, with monthly returns, month-end targets and total
+turnover only for the record. Returns are fractions, including partial
+months and years. Periods with fewer than two sessions have null returns.

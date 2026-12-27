@@ -1,0 +1,115 @@
+"""Frozen monthly futures proxy rule. All weights are fractions of sleeve capital."""
+
+from datetime import date
+from itertools import groupby, pairwise
+from math import prod, sqrt
+from statistics import fmean, stdev
+from typing import NamedTuple
+
+EXPENSE = dict(SPY=0.0009, EFA=0.0032, IEF=0.0015, TLT=0.0015, GLD=0.004, USO=0.007, FXE=0.004, FXY=0.004)
+RECORD_START = date(2027, 1, 4)
+
+
+class Session(NamedTuple):
+    day: date
+    net: float
+    stress: float
+    held: list[float]
+    traded: float
+    target: list[float] | None
+
+
+def _dot(a, b):
+    return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+def _target(ends, changes):
+    raw = []
+    for j, series in enumerate(zip(*changes[-63:], strict=True)):
+        moves = [ends[-1][j] / ends[-1 - m][j] - 1 for m in (1, 3, 12)]
+        signal = sum((x > 0) - (x < 0) for x in moves) / 3
+        vol = stdev(series) * sqrt(252)
+        raw.append(signal / vol if vol else 0.0)
+    # The sample variance of the projection is w' Cov(X) w.
+    risk = stdev(_dot(raw, row) for row in changes[-126:]) * sqrt(252)
+    gross = sum(map(abs, raw))
+    scale = min(0.10 / risk, 3 / gross) if risk else 1
+    return [x * scale for x in raw]
+
+
+def replay(prices, next_session):
+    """Yield from the first full holding day. The next session supplies only a calendar boundary."""
+    days = sorted(prices["SPY"])
+    changes, ends = [], []
+    index = [1.0] * len(EXPENSE)
+    held = [0.0] * len(EXPENSE)
+    pending = None
+    active = False
+    for (prior, day), following in zip(pairwise(days), days[2:] + [next_session], strict=True):
+        years = (day - prior).days / 365
+        bill = prices["BIL"][day] / prices["BIL"][prior] - 1 + 0.0014 * years
+        row = [prices[s][day] / prices[s][prior] - 1 + fee * years - bill for s, fee in EXPENSE.items()]
+        changes.append(row)
+        index = [x * (1 + r) for x, r in zip(index, row, strict=True)]
+        drift = [w * (1 + r) for w, r in zip(held, row, strict=True)]
+        traded = sum(abs(t - w) for t, w in zip(pending, drift, strict=True)) if pending else 0.0
+        cost = 0.001 * sum(map(abs, held)) * years + 0.0003 * traded
+        gross = _dot(held, row)
+        target = None
+        if day.month != following.month:
+            ends.append(index)
+            if len(ends) >= 13:
+                target = _target(ends, changes)
+        if active:
+            yield Session(day, gross - cost, gross - 3 * cost, held, traded, target)
+        active = active or pending is not None
+        held, pending = pending or drift, target
+
+
+def _periods(rows, length):
+    result = {}
+    for key, group in groupby(rows, lambda r: r.day.isoformat()[:length]):
+        values = list(group)
+        result[key] = prod(1 + r.net for r in values) - 1 if len(values) > 1 else None
+    return result
+
+
+def _stats(rows):
+    equity = peak = 1.0
+    drawdown = 0.0
+    for r in rows:
+        equity *= 1 + r.net
+        peak = max(peak, equity)
+        drawdown = min(drawdown, equity / peak - 1)
+    n = len(rows)
+    sigma = stdev(r.net for r in rows) if n > 1 else None
+    ratio = fmean(r.net for r in rows) / sigma if sigma else None
+    return {
+        "sessions": n,
+        "cagr": equity ** (252 / n) - 1 if n > 1 else None,
+        "stress_cagr": prod(1 + r.stress for r in rows) ** (252 / n) - 1 if n > 1 else None,
+        "volatility": sigma * sqrt(252) if n > 1 else None,
+        "sharpe": ratio * sqrt(252) if sigma else None,
+        "t": ratio * sqrt(n) if sigma else None,
+        "drawdown": drawdown if n > 1 else None,
+        "years": _periods(rows, 4),
+    }
+
+
+def summary(prices, next_session):
+    history, record = [], []
+    for row in replay(prices, next_session):
+        (history if row.day < RECORD_START else record).append(row)
+    return {
+        "rule_version": "futures-trend-v1",
+        "as_of": max(prices["SPY"]).isoformat(),
+        "history": _stats(history),
+        "record": {
+            **_stats(record),
+            "monthly_returns": _periods(record, 7),
+            "target_weights": {
+                r.day.isoformat(): dict(zip(EXPENSE, r.target, strict=True)) for r in record if r.target
+            },
+            "traded_notional": sum(r.traded for r in record),
+        },
+    }
