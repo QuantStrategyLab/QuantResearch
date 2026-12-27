@@ -130,7 +130,11 @@ def test_record_cli_redacts_failure(monkeypatch, tmp_path, capsys, http):  # noq
     assert study.main() == 1
     assert json.loads((tmp_path / "intraday-record-summary.json").read_text()) == {"error_code": "HTTP_403"}
     assert not study.SUMMARY.exists()
-    assert capsys.readouterr() == ("", "")
+    assert capsys.readouterr() == ('::notice title=intraday::{"error_code":"HTTP_403"}\n', "")
     http.replies.append(response(page()))
     assert study.main() == 0
     assert json.loads(study.RECORD_SUMMARY.read_text())["sessions_used"] == 0
+    result = json.loads(study.RECORD_SUMMARY.read_text())
+    notice = {k: result[k] for k in ("sessions_used", "trades_by_etf", "review_flags")}
+    notice.update({k: result["statistics"]["base"][k] for k in ("return", "drawdown")})
+    assert capsys.readouterr().out == "::notice title=intraday::" + json.dumps(notice, separators=(",", ":")) + "\n"
