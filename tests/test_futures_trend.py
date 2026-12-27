@@ -136,7 +136,7 @@ def test_daily_reader(monkeypatch):
     assert reader.daily_closes("SPY", job.START, last) == {job.START: 2, last: 2}
 
 
-def test_cli(monkeypatch, tmp_path):
+def test_cli(monkeypatch, tmp_path, capsys):
     for key, value in dict(GITHUB_ACTIONS="true", RUNNER_OS="Linux", GITHUB_REF="refs/heads/main").items():
         monkeypatch.setenv(key, value)
     path = tmp_path / "step.md"
@@ -150,6 +150,13 @@ def test_cli(monkeypatch, tmp_path):
     monkeypatch.setattr(job, "datetime", type("Clock", (), {"now": lambda tz: now}))
     assert job.main() == 0
     result = json.loads(job.SUMMARY.read_text())
+    figures = {}
+    for name in trend.SETS:
+        stats = result[name]["record"]
+        figures[name] = {"sessions": stats["sessions"], "return": stats["years"]["2027"], "drawdown": stats["drawdown"]}
+    assert (
+        capsys.readouterr().out == "::notice title=futures-trend::" + json.dumps(figures, separators=(",", ":")) + "\n"
+    )
     assert result["as_of"] == "2027-02-01"
     assert set(result) == {"rule_version", "as_of", *trend.SETS}
     assert "all_markets|record|" in path.read_text()
@@ -160,6 +167,7 @@ def test_cli(monkeypatch, tmp_path):
 
     monkeypatch.setattr(job.Alpaca, "daily_closes", failure)
     assert job.main() == 1
+    assert capsys.readouterr().out == '::notice title=futures-trend::{"error_code":"RECORD_ERROR"}\n'
     assert json.loads(job.SUMMARY.read_text()) == {"error_code": "RECORD_ERROR"}
     assert "private details" not in path.read_text()
 

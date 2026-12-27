@@ -5,6 +5,7 @@ import os
 import sys
 from datetime import date, datetime, timedelta
 from itertools import product
+from math import prod
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +83,17 @@ def main():
         raise SystemExit("CLOUD_ONLY")
     result = run(os.environ, datetime.now(NEW_YORK))
     SUMMARY.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+    if "error_code" in result:
+        notice = {"error_code": result["error_code"]}
+    else:
+        # A yearly rate would exaggerate a record of a few weeks.
+        notice = {}
+        for name in SETS:
+            stats = result[name]["record"]
+            gains = [v for v in stats["years"].values() if v is not None]
+            total = prod(1 + v for v in gains) - 1 if gains else None
+            notice[name] = {"sessions": stats["sessions"], "return": total, "drawdown": stats["drawdown"]}
+    print("::notice title=futures-trend::" + json.dumps(notice, separators=(",", ":")))
     if path := os.getenv("GITHUB_STEP_SUMMARY"):
         with open(path, "a") as out:
             if "error_code" in result:

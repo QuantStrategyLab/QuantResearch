@@ -506,6 +506,12 @@ def main() -> int:
     if sys.argv[1:] == ["--mode", "record"]:
         result = record(os.environ, datetime.now(NEW_YORK).date() - timedelta(days=2))
         RECORD_SUMMARY.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        if "error_code" in result:
+            notice = {"error_code": result["error_code"]}
+        else:
+            notice = {k: result[k] for k in ("sessions_used", "trades_by_etf", "review_flags")}
+            notice.update({k: result["statistics"]["base"][k] for k in ("return", "drawdown")})
+        print("::notice title=intraday::" + json.dumps(notice, separators=(",", ":")))
         return int("error_code" in result)
     if sys.argv[1:] == ["--mode", "study"]:
         result = study(os.environ)
