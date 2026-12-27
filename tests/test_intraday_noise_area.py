@@ -54,13 +54,16 @@ def test_split_adjusted_open_missing_minutes_and_qqq_coverage():
     assert decisions(today, 200 / 2, history())[0] == (time(10), 1)
     assert decisions(today, 200, history())[0] == (time(10), 0)
     assert session({5: bar(100)}).opening is None
-    bars = dict.fromkeys(range(380), bar(100))
+    bars = dict.fromkeys(range(375), bar(100))
     assert not session(bars).full
     bars.pop(1)
     bars[389] = bar(100)
     assert session(bars).full
-    bars.pop(2)
-    assert not session(bars).full
+    for minute in range(2, 17):
+        bars.pop(minute)
+    assert len(bars) == 360 and session(bars).full
+    bars.pop(17)
+    assert len(bars) == 359 and not session(bars).full
 
 
 def test_half_days_and_late_opens_supply_previous_close_but_never_history():

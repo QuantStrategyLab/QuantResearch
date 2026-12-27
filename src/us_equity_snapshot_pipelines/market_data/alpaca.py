@@ -6,8 +6,10 @@ import json
 import re
 import sys
 import time
+from concurrent.futures import CancelledError
 from datetime import UTC, date, datetime, timedelta, time as clock
 from http.client import HTTPException
+from threading import Event, Lock
 from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -135,6 +137,9 @@ class Alpaca:
         self.request_count = 0
         self.retry_count = 0
         self._delays = _RETRY_DELAYS if study else ()
+        self._interval = 0.316 if study else 0.35
+        self._gate = Lock()
+        self.stopped = Event()
         self._next_request = 0.0
 
     def _get(self, symbol: str, kind: str, start: datetime, end: datetime, **params):
@@ -147,7 +152,7 @@ class Alpaca:
         limit = _RANGE_BYTES if params.get("limit") == 10_000 else _MAX_BYTES
         for attempt in range(len(self._delays) + 1):
             try:
-                raw = self._read(request, limit)
+                raw = self._read(request, limit, retry=attempt > 0)
                 return _page(raw, symbol, kind, limit)
             except HTTPError as exc:
                 exc.close()
@@ -160,15 +165,20 @@ class Alpaca:
                 raise ReadError("TRANSPORT_ERROR") from None
             if attempt == len(self._delays):
                 raise ReadError(code)
-            time.sleep(self._delays[attempt])
-            self.retry_count += 1
+            if self.stopped.wait(self._delays[attempt]):
+                raise CancelledError
 
-    def _read(self, request, limit):
-        wait = self._next_request - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-        self._next_request = time.monotonic() + 0.35  # At most 172 starts per minute, including pages.
-        self.request_count += 1
+    def _read(self, request, limit, *, retry):
+        # Serialize starts (190 intervals exceed 60 seconds), never network I/O.
+        with self._gate:
+            wait = self._next_request - time.monotonic()
+            if wait > 0 and not self.stopped.is_set():
+                time.sleep(wait)
+            if self.stopped.is_set():
+                raise CancelledError
+            self._next_request = time.monotonic() + self._interval
+            self.request_count += 1
+            self.retry_count += int(retry)
         with self._opener.open(request, timeout=30) as response:
             if response.status != 200:
                 raise ReadError("HTTP_ERROR")

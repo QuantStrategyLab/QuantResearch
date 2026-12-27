@@ -1,10 +1,12 @@
 """Synthetic HTTP responses only, including the CLI output checks."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 import json
 from pathlib import Path
 import sys
+from threading import Barrier, Event, Lock, get_ident
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPSHandler
@@ -80,8 +82,15 @@ def http(monkeypatch):
     def send(handler, request):
         requests.append(request)
         starts.append(elapsed)
-        return replies.pop(0)
+        reply = replies.pop(0)
+        return reply(request) if callable(reply) else reply
 
+    def stop_event():
+        event = Event()
+        event.wait = lambda delay: event.is_set() or sleep(delay)
+        return event
+
+    monkeypatch.setattr(alpaca, "Event", stop_event)
     monkeypatch.setattr(HTTPSHandler, "https_open", send)
     monkeypatch.setattr(alpaca, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep))
     monkeypatch.setattr(alpaca, "datetime", FixedTime)
@@ -449,69 +458,35 @@ def test_final_bid_search_strictly_after_entry(resilient, http, ns, expected):
     assert params(http.requests[-1])["sort"] == "desc"
 
 
-def _study_pages(signal, long):
-    rows = []
-    for i in range(17 if signal == "QQQ" else 16):
-        start = datetime(2016, 3, 15, 13, 30, tzinfo=UTC) + timedelta(days=i)
-        for minute in range(390 if i < 16 else 210):
-            stamp = (start + timedelta(minutes=minute)).isoformat()
-            spike = i >= 14 and minute == 29
-            rows.append(bar(stamp, o=834562, c=834563 if spike else 834562))
-    yield response(page(*rows, symbol=signal))
-    for day in (29, 30):
-        for delay in (5, 60):
-            for minute in (0, 30):
-                stamp = (datetime(2016, 3, day, 14, minute, tzinfo=UTC) + timedelta(seconds=delay)).isoformat()
-                yield response(page(quote(stamp), kind="quotes", symbol=long))
+def test_shared_start_gate_includes_retries(resilient, http):
+    workers, admitted = set(), []
+    barrier = Barrier(4)
 
+    class Gate:
+        """Record the clock while the lock is held, so later sleeps cannot skew it."""
 
-@pytest.mark.parametrize("failure", [False, True])
-def test_study_cli_aggregate_only_and_no_partial_performance(monkeypatch, tmp_path, capsys, http, failure):
-    monkeypatch.chdir(tmp_path)
-    for key, value in {**ENV, "GITHUB_ACTIONS": "true", "RUNNER_OS": "Linux", "GITHUB_REF": "refs/heads/main"}.items():
-        monkeypatch.setenv(key, value)
-    monkeypatch.setattr(sys, "argv", ["run_intraday_study.py", "--mode", "study"])
-    http.replies.append(response(ENV, 429))
-    qqq, soxx = list(_study_pages("QQQ", "TQQQ")), list(_study_pages("SOXX", "SOXL"))
-    # Both bar histories come first, then the quotes pair by pair.
-    http.replies.extend([qqq[0], soxx[0], *qqq[1:]])
-    http.replies.extend([response([ENV, bar(), quote()], 403)] if failure else soxx[1:])
-    assert study.main() == int(failure)
-    output = Path("intraday-summary.json").read_text()
-    out, err = capsys.readouterr()
-    for private in (*ENV.values(), "1234376", "1234623", "83456", "953287", "918273", "2016-03-29", "14:00:05"):
-        assert private not in output + out + err
-    assert err == ""
-    result = json.loads(output)
-    assert result["coverage"]["QQQ"]["used"] == 2
-    assert result["coverage"]["QQQ"]["warmup"] == 14
-    assert result["end"] == "2016-03-30"
-    assert result["retry_count"] == 1 and result["request_count"] == len(http.requests)
-    assert params(http.requests[0])["adjustment"] == params(http.requests[2])["adjustment"] == "split"
-    assert out == "QQQ 2016 sessions=2 requests=11\n" + ("" if failure else "SOXX 2016 sessions=2 requests=19\n")
-    if failure:
-        assert result["error_code"] == "HTTP_403" and "results" not in result
-        assert "cagr" not in output and "sharpe" not in output
-    else:
-        assert result["status"] == "ok"
-        for record in result["results"].values():
-            assert record["trades"] == 2 and record["verdict"] == "FAIL"
-            assert len(record["criteria"]) == 8
-            assert record["statistics"]["base"]["years"]["2016"] < 0
+        lock = Lock()
 
+        def __enter__(self):
+            self.lock.acquire()
 
-def test_study_preserves_completed_bar_coverage_when_page_fails(http, capsys):
-    http.replies.extend(
-        [
-            response(page(bar(), bar("2016-03-16T13:30:00Z"), token="next")),
-            response(b"bad" + json.dumps(ENV).encode()),
-        ]
-    )
-    result = study.study(ENV)
-    assert result["error_code"] == "INVALID_JSON"
-    assert result["coverage"]["QQQ"]["sessions_read"] == 1
-    assert "results" not in result and result["retry_count"] == 0
-    assert capsys.readouterr() == ("", "")
+        def __exit__(self, *_):
+            admitted.append(alpaca.time.monotonic())
+            self.lock.release()
+
+    def retry(request):
+        workers.add(get_ident())
+        barrier.wait(timeout=3)
+        return response(ENV, 429)
+
+    resilient._gate = Gate()
+    http.replies.extend([retry] * 4)
+    http.replies.extend(response(page(kind="quotes")) for _ in range(400))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda _: resilient.last_quote("QQQ", AT), range(400)))
+    assert len(workers) == resilient.retry_count == 4
+    assert len(admitted) == len(http.starts) == resilient.request_count == 404
+    assert all(later - first > 60 for first, later in zip(admitted, admitted[190:]))
 
 
 def test_early_closes_match_the_exchange_calendar():

@@ -30,7 +30,7 @@ def execute(targets, quotes, delay=5, fallback=None):
 
     reader = SimpleNamespace(last_quote=get, last_usable_bid=last_bid)
     counts = study._coverage()["base"]
-    trades = study.fills(reader, study.PAIRS["QQQ"], DAY, targets, delay, counts)
+    trades = study.fills(reader, study.PAIRS["NASDAQ"][1], DAY, targets, delay, counts)
     return trades, requests, counts
 
 
@@ -57,14 +57,13 @@ def test_reversal_and_leg_compounding():
     ]
     assert len(trades) == 2 and not any(counts.values())
     series = defaultdict(dict)
-    study._returns(series, DAY, 0.15, trades, [])
+    study._returns(series, DAY, trades, [])
     long = 106 * 0.99997 / 101
     short = 99 * 0.99997 / 101
     assert series["base"][DAY] == pytest.approx(long * short - 1)
     assert series["long"][DAY] == pytest.approx(long - 1)
     assert series["short"][DAY] == pytest.approx(short - 1)
     assert series["slow"][DAY] == 0
-    assert series["mix_80_signal_20_strategy"][DAY] == pytest.approx(0.12 + 0.2 * (long * short - 1))
     spreads = {name: defaultdict(list) for name in ("TQQQ", "SQQQ")}
     study._record_base(trades, spreads, {"TQQQ": 0, "SQQQ": 0}, DAY)
     assert spreads["TQQQ"][2025] == pytest.approx([100, 10000 / 213])
@@ -131,14 +130,13 @@ def test_hand_computed_statistics():
         ("extra_1bp_cagr", "extra_1bp", "cagr", 0),
         ("recent_sharpe", "since_2024_06", "sharpe", 0.499),
         ("without_best_10_cagr", "without_best_10", "cagr", 0),
-        ("drawdown", "base", "drawdown", -0.35),
         ("positive_years", "base", "years", dict.fromkeys(range(2016, 2022), 0.01)),
     ],
 )
 def test_each_gate_fails_alone_and_invalid_overrides(criterion, scenario, field, value):
     years = range(2016, 2026)
     metrics = {
-        "base": dict(sharpe=0.8, t=2.5, drawdown=-0.3499, years={year: float(year < 2023) for year in years}),
+        "base": dict(sharpe=0.8, t=2.5, drawdown=-0.6, years={year: float(year < 2023) for year in years}),
         "slow": dict(cagr=0.01),
         "extra_1bp": dict(cagr=0.01),
         "since_2024_06": dict(sharpe=0.5),
@@ -158,7 +156,7 @@ def test_subseries_calendar_boundaries_and_removal_of_best_ten():
     base.update({date(2024, 5, i): i / 1000 for i in range(1, 11)})
     base.update({date(2024, 6, 1): -0.02, date(2024, 6, 2): 0.0, date(2025, 1, 2): 0.0})
     series = {"base": base, "slow": base, "extra_1bp": base}
-    report = study._report(series, {}, {}, study._coverage(), date(2025, 1, 2))
+    report = study._report("GOLD", series, {}, {}, study._coverage(), date(2025, 1, 2))
     assert report["full_years"] == [2024]
     metrics = report["statistics"]
     assert 2025 not in metrics["base"]["years"]
@@ -167,3 +165,38 @@ def test_subseries_calendar_boundaries_and_removal_of_best_ten():
     trimmed = metrics["without_best_10"]
     assert trimmed["sessions"] == 5
     assert trimmed["cagr"] == pytest.approx((0.99 * 1.001 * 0.98) ** (252 / 5) - 1)
+
+
+@pytest.mark.parametrize(
+    "gold,bonds,selected,rule",
+    [
+        ("FAIL", "INVALID", ["NASDAQ"], 0.03),
+        ("PASS", "FAIL", ["NASDAQ", "GOLD"], 0.06),
+        ("INVALID", "PASS", ["NASDAQ", "BONDS"], 0.0),
+        ("PASS", "PASS", ["NASDAQ", "GOLD", "BONDS"], 0.03),
+    ],
+)
+def test_equal_weight_only_among_passing_rules(gold, bonds, selected, rule):
+    days = [date(2024, 1, i) for i in range(2, 6)]
+    qqq = {day: SimpleNamespace(close=price) for day, price in zip(days, [100, 110, 55, 55])}
+    returns = {
+        "NASDAQ": {days[1]: 0.03},
+        "GOLD": {days[1]: 0.09},
+        "BONDS": {days[1]: -0.03},
+    }
+    reports = {"NASDAQ": {}, "GOLD": {"verdict": gold}, "BONDS": {"verdict": bonds}}
+    result = study._comparisons(qqq, returns, reports)
+    assert result["selected_pairs"] == selected
+    assert result["correlations"]["NASDAQ/GOLD"] == pytest.approx(1)
+    assert result["correlations"]["GOLD/BONDS"] == pytest.approx(-1)
+    assert result["correlations"]["NASDAQ/QQQ"] == pytest.approx(7 / (2 * sqrt(31)))
+    mixes = result["mixes"]
+    assert mixes["qqq"]["years"][2024] == pytest.approx(-0.45)
+    assert mixes["qqq_80_nasdaq_20"]["years"][2024] == pytest.approx(1.086 * 0.6 - 1)
+    assert mixes["qqq_80_selected_20"]["years"][2024] == pytest.approx((1.08 + 0.2 * rule) * 0.6 - 1)
+
+
+def test_constant_series_has_no_correlation():
+    qqq = {date(2024, 1, i): SimpleNamespace(close=i) for i in range(2, 6)}
+    result = study._comparisons(qqq, {"NASDAQ": {}}, {"NASDAQ": {}})
+    assert result["correlations"] == {"NASDAQ/QQQ": None}

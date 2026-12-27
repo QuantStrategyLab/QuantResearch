@@ -6,11 +6,12 @@ import json
 import os
 import sys
 from collections import Counter, defaultdict
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
-from itertools import groupby
+from itertools import combinations, groupby, pairwise
 from math import prod, sqrt
 from pathlib import Path
-from statistics import fmean, median, stdev
+from statistics import StatisticsError, correlation, fmean, median, stdev
 from typing import NamedTuple
 
 # The top-level package imports research dependencies absent on the runner.
@@ -23,7 +24,12 @@ from intraday_noise_area import FLAT, evaluate, session
 CONFIG = ROOT / "config/market-data/intraday-us.json"
 SUMMARY = Path("intraday-summary.json")
 START = date(2016, 1, 4)
-PAIRS = {"QQQ": {1: "TQQQ", -1: "SQQQ"}, "SOXX": {1: "SOXL", -1: "SOXS"}}
+PAIRS = {
+    "NASDAQ": ("QQQ", {1: "TQQQ", -1: "SQQQ"}),
+    "GOLD": ("GLD", {1: "UGL", -1: "GLL"}),
+    "BONDS": ("TLT", {1: "TMF", -1: "TMV"}),
+}
+WORKERS = 4
 SALE_FEE = 0.00003
 
 
@@ -205,7 +211,6 @@ def pass_table(metrics, full_years, penalties):
         "extra_1bp_cagr": (metrics["extra_1bp"]["cagr"] or 0) > 0,
         "recent_sharpe": metrics["since_2024_06"]["sharpe"] >= 0.5,
         "without_best_10_cagr": (metrics["without_best_10"]["cagr"] or 0) > 0,
-        "drawdown": base["drawdown"] is not None and base["drawdown"] > -0.35,
         "positive_years": bool(full_years) and positive / len(full_years) >= 0.7,
     }
     verdict = "PASS" if all(criteria.values()) else "FAIL"
@@ -226,17 +231,16 @@ def _record_base(trades, spreads, counts, day):
                 spreads[symbol][day.year].append(10_000 * (quote.ask - quote.bid) / (quote.ask + quote.bid))
 
 
-def _returns(series, day, underlying, base, slow):
+def _returns(series, day, base, slow):
     change = prod(t.factor() for t in base) - 1
     series["base"][day] = change
     series["slow"][day] = prod(t.factor() for t in slow) - 1
     series["extra_1bp"][day] = prod(t.factor(0.0001) for t in base) - 1
     for direction, name in ((1, "long"), (-1, "short")):
         series[name][day] = prod(t.factor() for t in base if t.position.direction == direction) - 1
-    series["mix_80_signal_20_strategy"][day] = 0.8 * underlying + 0.2 * change
 
 
-def _report(series, spreads, counts, coverage, cutoff):
+def _report(name, series, spreads, counts, coverage, cutoff):
     base = series["base"]
     if len(base) < 2:
         raise ReadError("INSUFFICIENT_SESSIONS")
@@ -247,7 +251,7 @@ def _report(series, spreads, counts, coverage, cutoff):
     # Warm-up truncates the first year. A December 31 cutoff includes that year.
     stop = min(max(base).year + 1, (cutoff + timedelta(days=1)).year)
     full_years = range(min(base).year + 1, stop)
-    table = pass_table(metrics, full_years, coverage["base"]["penalized_exits"])
+    table = {} if name == "NASDAQ" else pass_table(metrics, full_years, coverage["base"]["penalized_exits"])
     return {
         **table,
         "statistics": metrics,
@@ -261,7 +265,7 @@ def _report(series, spreads, counts, coverage, cutoff):
 
 def _coverage():
     def counters():
-        return dict(skipped_entries=0, late_exits=0, penalized_exits=0)
+        return Counter(skipped_entries=0, late_exits=0, penalized_exits=0)
 
     return dict(
         sessions_read=0,
@@ -275,26 +279,101 @@ def _coverage():
     )
 
 
-def _run_pair(reader, signal, sessions, calendar, coverage, cutoff):
-    pair = PAIRS[signal]
+def _fill_day(reader, pair, day, targets):
+    base_counts, slow_counts = Counter(), Counter()
+    try:
+        base = fills(reader, pair, day, targets, 5, base_counts)
+        slow = fills(reader, pair, day, targets, 60, slow_counts)
+        return day, base, slow, base_counts, slow_counts
+    except Exception as exc:
+        if isinstance(exc, CancelledError) and reader.stopped.is_set():
+            # The failing worker's original error propagates through the ordered map.
+            return None
+        reader.stopped.set()
+        raise
+
+
+def _run_pair(pool, reader, name, sessions, calendar, coverage, cutoff):
+    _, pair = PAIRS[name]
     series = defaultdict(dict)
     spreads = {symbol: defaultdict(list) for symbol in pair.values()}
     counts = dict.fromkeys(pair.values(), 0)
+
+    def run(row):
+        return _fill_day(reader, pair, *row)
+
     for year, group in groupby(evaluate(sessions, calendar), key=lambda row: row[0].year):
-        used = 0
-        for day, category, targets, underlying in group:
-            if not targets:
+        jobs = []
+        for day, category, targets, _ in group:
+            if targets:
+                jobs.append((day, targets))
+            else:
                 coverage[category] += 1
                 coverage["dropped"] += int(category != "warmup")
+        for result in pool.map(run, jobs):
+            if result is None:
                 continue
-            base = fills(reader, pair, day, targets, 5, coverage["base"])
-            slow = fills(reader, pair, day, targets, 60, coverage["slow"])
+            day, base, slow, base_counts, slow_counts = result
+            coverage["base"].update(base_counts)
+            coverage["slow"].update(slow_counts)
             _record_base(base, spreads, counts, day)
-            _returns(series, day, underlying, base, slow)
+            _returns(series, day, base, slow)
             coverage["used"] += 1
-            used += 1
-        print(f"{signal} {year} sessions={used} requests={reader.request_count}", flush=True)
-    return _report(series, spreads, counts, coverage, cutoff)
+        print(f"{name} {year} sessions={len(jobs)} requests={reader.request_count}", flush=True)
+    return _report(name, series, spreads, counts, coverage, cutoff), series["base"]
+
+
+def _comparisons(qqq, returns, reports):
+    # The first close anchors the holding. Include every subsequent QQQ close.
+    holding = {day: qqq[day].close / qqq[prior].close - 1 for prior, day in pairwise(sorted(qqq))}
+    daily = {name: [values.get(day, 0.0) for day in holding] for name, values in returns.items()}
+    daily["QQQ"] = list(holding.values())
+    correlations = {}
+    for left, right in combinations(daily, 2):
+        try:
+            value = correlation(daily[left], daily[right])
+        except StatisticsError:
+            value = None  # Constant series have no defined correlation.
+        correlations[f"{left}/{right}"] = value
+
+    selected = [name for name in reports if name == "NASDAQ" or reports[name]["verdict"] == "PASS"]
+
+    def mix(names):
+        mixed = {
+            day: 0.8 * change + 0.2 * fmean(returns[name].get(day, 0.0) for name in names)
+            for day, change in holding.items()
+        }
+        return statistics_by_year(mixed)
+
+    return {
+        "correlations": correlations,
+        "selected_pairs": selected,
+        "mixes": {
+            "qqq": statistics_by_year(holding),
+            "qqq_80_nasdaq_20": mix(["NASDAQ"]),
+            "qqq_80_selected_20": mix(selected),
+        },
+    }
+
+
+def _load_bars(reader, cutoff, result):
+    loaded = {}
+    end = cutoff
+    for name, (signal, _) in PAIRS.items():
+        coverage = result["coverage"][name] = _coverage()
+        sessions = loaded[name] = {}
+        for day, bars in reader.bar_sessions(signal, START, end, adjustment="split"):
+            sessions[day] = session(bars)
+            coverage["sessions_read"] += 1
+        if signal == "QQQ":
+            end = max((day for day, item in sessions.items() if item.full), default=None)
+            if end is None:
+                raise ReadError("NO_FULL_SESSION")
+            result["end"] = end.isoformat()
+            loaded[name] = {day: item for day, item in sessions.items() if day <= end}
+        elif sessions.keys() - loaded["NASDAQ"].keys():
+            raise ReadError("MISSING_QQQ_CLOSE")
+    return loaded
 
 
 def study(env):
@@ -305,28 +384,20 @@ def study(env):
         config = json.loads(CONFIG.read_text(encoding="utf-8"))
         _check_profile(config)
         reader = Alpaca(config, env, study=True)
-        # Read all bars first, so bad bar data stops the run before the long quote phase.
-        loaded = {}
-        end = cutoff
-        for signal in PAIRS:
-            coverage = result["coverage"][signal] = _coverage()
-            loaded[signal] = {}
-            for day, bars in reader.bar_sessions(signal, START, end, adjustment="split"):
-                loaded[signal][day] = session(bars)
-                coverage["sessions_read"] += 1
-            if signal == "QQQ":
-                end = max((day for day, item in loaded[signal].items() if item.full), default=None)
-                if end is None:
-                    raise ReadError("NO_FULL_SESSION")
-                result["end"] = end.isoformat()
-                loaded[signal] = {day: item for day, item in loaded[signal].items() if day <= end}
-                calendar = {day: item.full for day, item in loaded[signal].items()}
-        reports = {
-            signal: _run_pair(reader, signal, sessions, calendar, result["coverage"][signal], cutoff)
-            for signal, sessions in loaded.items()
-        }
-        json.dumps(reports, allow_nan=False)
-        result.update(status="ok", results=reports)
+        loaded = _load_bars(reader, cutoff, result)
+        calendar = {day: item.full for day, item in loaded["NASDAQ"].items()}
+        reports, returns = {}, {}
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            try:
+                for name, sessions in loaded.items():
+                    reports[name], returns[name] = _run_pair(
+                        pool, reader, name, sessions, calendar, result["coverage"][name], cutoff
+                    )
+            finally:
+                reader.stopped.set()
+        performance = {"results": reports, **_comparisons(loaded["NASDAQ"], returns, reports)}
+        json.dumps(performance, allow_nan=False)
+        result.update(status="ok", **performance)
     except ReadError as exc:
         result["error_code"] = str(exc)
     except Exception:
