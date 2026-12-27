@@ -198,6 +198,21 @@ class Alpaca:
             seen.add(token)
             params["page_token"] = token
 
+    def daily_closes(self, symbol: str, first: date, last: date):
+        """Read split- and dividend-adjusted daily closes at New York session dates."""
+        start = datetime.combine(first, clock(), NEW_YORK)
+        end = datetime.combine(last, clock(), NEW_YORK)
+        params = dict(timeframe="1Day", adjustment="split,dividend", sort="asc", limit=10_000)
+        closes = {}
+        previous = first - timedelta(days=1)
+        for row in self._pages(symbol, "bars", start, end, **params):
+            day = datetime.fromtimestamp(_validate_bar(row) // 10**9, NEW_YORK).date()
+            if not previous < day <= last:
+                raise ReadError("BAR_WINDOW_OR_ORDER")
+            closes[day] = row["c"]
+            previous = day
+        return closes
+
     def bar_sessions(self, symbol: str, first: date, last: date, adjustment: str = "raw"):
         """Yield regular bars keyed by minute since 09:30, one New York date at a time."""
         if adjustment not in ("raw", "split") or first > last:
