@@ -1,5 +1,7 @@
 # Documentation
 
+2026-12-28 — The retired SOXL, TQQQ, RS04, Batch A, diagnostic, watchdog and readiness runners are available in Git history before the removal commit.
+
 ## Guides and reference
 
 - [Alpaca free-plan request windows](alpaca-free-plan-windows.md)
