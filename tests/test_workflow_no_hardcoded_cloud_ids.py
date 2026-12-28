@@ -5,8 +5,6 @@ from pathlib import Path
 
 
 WORKFLOW_DIR = Path(".github/workflows")
-TARGET_WORKFLOW = WORKFLOW_DIR / "publish-strategy-plugins.yml"
-PROJECT_ID_EXPRESSION = "${{ secrets.GCP_PROJECT_ID || vars.GCP_PROJECT_ID }}"
 ALLOWED_PROJECT_ID_EXPRESSION = re.compile(
     r"^\$\{\{\s*(?:secrets|vars|env|inputs)\.[A-Za-z0-9_.]+"
     r"(?:\s*\|\|\s*(?:secrets|vars|env|inputs)\.[A-Za-z0-9_.]+)*\s*\}\}$"
@@ -79,27 +77,6 @@ def _iter_env_entries(text: str) -> list[tuple[str, str]]:
             val = " ".join(parts)
         found.append((f"line {start_line}", _strip_yaml_quotes(val)))
     return found
-
-
-def test_publish_strategy_plugins_uses_repository_variable_fallback() -> None:
-    entries = _iter_env_entries(TARGET_WORKFLOW.read_text(encoding="utf-8"))
-    assert len(entries) >= 5
-    bad = [loc for loc, expr in entries if expr != PROJECT_ID_EXPRESSION]
-    assert not bad, (
-        "publish-strategy-plugins.yml GCP_PROJECT_ID must use secrets/vars fallback at: "
-        + ", ".join(bad)
-    )
-
-
-def test_publish_strategy_plugins_fails_closed_without_project_id() -> None:
-    workflow = TARGET_WORKFLOW.read_text(encoding="utf-8")
-    guard = 'if [ "${needed}" = "true" ] && [ -z "${GCP_PROJECT_ID:-}" ]; then'
-    fail_closed_guard = re.compile(
-        re.escape(guard) + r"\n\s+echo [^\n]+\n\s+exit 1\n"
-    )
-
-    assert workflow.count(guard) == 5
-    assert len(fail_closed_guard.findall(workflow)) == 5
 
 
 def test_workflows_have_no_hardcoded_cloud_fallback_literals() -> None:

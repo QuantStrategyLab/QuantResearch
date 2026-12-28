@@ -3,12 +3,10 @@ from __future__ import annotations
 import hashlib
 import inspect
 from pathlib import Path
-from urllib.error import HTTPError
 
 import pytest
 from quant_platform_kit.data.research_input import validate_research_input_manifest
 
-from scripts import acquire_tqqq_core_only_p1_inputs_alpaca as acquisition_cli
 from us_equity_snapshot_pipelines.lifecycle import tqqq_core_only_p1_binding as binding
 
 
@@ -50,19 +48,6 @@ def _canonical_bars_for(symbol: str, *, date_cutoff: str) -> list[dict[str, obje
         }
         for bar in _bars_for(symbol, date_cutoff=date_cutoff)
     ]
-
-
-class _FakeAlpacaTransport:
-    def __init__(self, *, fail_on: str | None = None) -> None:
-        self.calls: list[dict[str, object]] = []
-        self.fail_on = fail_on
-
-    def __call__(self, *, url: str, params: dict[str, str]) -> dict[str, object]:
-        self.calls.append({"url": url, "params": dict(params)})
-        symbol = params["symbols"]
-        if symbol == self.fail_on:
-            raise RuntimeError("synthetic transport failure")
-        return {"bars": {symbol: _bars_for(symbol, date_cutoff=params["end"])}}
 
 
 def test_binding_freezes_alpaca_sip_total_return_identity() -> None:
@@ -178,6 +163,11 @@ def test_v7_relative_benchmark_candidate_has_its_own_daily_input_identity() -> N
         binding.build_tqqq_core_only_p1_binding_for_contract(binding.P2_V7_CONTRACT)
 
 
+class _V1Provider:
+    def fetch_historical_bars(self, **kwargs: object) -> dict[str, object]:
+        return {"bars": _canonical_bars_for(str(kwargs["symbol"]), date_cutoff=str(kwargs["date_cutoff"]))}
+
+
 def test_v5_generic_publisher_keeps_daily_cutoff_in_the_verified_root(tmp_path: Path) -> None:
     cutoff = "2026-08-18"
 
@@ -202,25 +192,6 @@ def test_v5_generic_publisher_keeps_daily_cutoff_in_the_verified_root(tmp_path: 
     assert binding.verify_tqqq_core_only_input_root(
         root, contract=binding.P2_V5_CONTRACT
     ) == result["manifest_sha256"]
-
-
-def test_alpaca_adapter_allows_only_its_bound_v5_daily_cutoff(tmp_path: Path) -> None:
-    cutoff = "2026-08-18"
-    transport = _FakeAlpacaTransport()
-    provider = acquisition_cli.AlpacaSipHistoricalBarsProvider(
-        transport, date_cutoff=cutoff
-    )
-
-    result = acquisition_cli.publish_tqqq_core_only_p1_inputs_for_contract(
-        provider,
-        output_root=tmp_path / "v5-alpaca-root",
-        observed_at="2026-08-19T00:00:00Z",
-        producer=_producer(),
-        date_cutoff=cutoff,
-    )
-
-    assert result["status"] == "P1_DATA_ONLY_INPUTS_PUBLISHED"
-    assert {call["params"]["end"] for call in transport.calls} == {cutoff}
 
 
 def test_v4_input_root_uses_its_own_bound_coverage_cutoff(tmp_path: Path) -> None:
@@ -295,20 +266,11 @@ def test_static_binding_rejects_provider_adjustment_literal_as_canonical_policy(
         binding.validate_tqqq_core_only_p1_binding(value)
 
 
-def test_injected_alpaca_transport_uses_exact_single_request_envelopes_and_publishes_root(tmp_path: Path) -> None:
+def test_published_root_matches_remote_completion(tmp_path: Path) -> None:
     output = tmp_path / "immutable-input"
-    transport = _FakeAlpacaTransport()
-    provider = acquisition_cli.AlpacaSipHistoricalBarsProvider(transport)
-
-    result = acquisition_cli.publish_tqqq_core_only_p1_inputs(provider, output_root=output, observed_at="2026-08-15T00:00:00Z", producer=_producer())
-
-    assert [call["params"] for call in transport.calls] == [
-        {"symbols": "QQQ", "timeframe": "1Day", "start": "2018-01-02", "end": "2026-07-31", "adjustment": "all", "feed": "sip", "sort": "asc", "limit": "10000"},
-        {"symbols": "TQQQ", "timeframe": "1Day", "start": "2018-01-02", "end": "2026-07-31", "adjustment": "all", "feed": "sip", "sort": "asc", "limit": "10000"},
-        {"symbols": "QQQM", "timeframe": "1Day", "start": "2020-10-13", "end": "2026-07-31", "adjustment": "all", "feed": "sip", "sort": "asc", "limit": "10000"},
-        {"symbols": "BOXX", "timeframe": "1Day", "start": "2022-12-28", "end": "2026-07-31", "adjustment": "all", "feed": "sip", "sort": "asc", "limit": "10000"},
-    ]
-    assert all(call["url"] == "https://data.alpaca.markets/v2/stocks/bars" for call in transport.calls)
+    result = binding.publish_tqqq_core_only_p1_inputs(
+        _V1Provider(), output_root=output, observed_at="2026-08-15T00:00:00Z", producer=_producer()
+    )
     assert result["status"] == "P1_DATA_ONLY_INPUTS_PUBLISHED"
     assert binding.verify_tqqq_core_only_input_root(output) == result["manifest_sha256"]
 
@@ -320,8 +282,7 @@ def test_injected_alpaca_transport_uses_exact_single_request_envelopes_and_publi
 
 def test_remote_completion_marker_rejects_any_remote_member_drift(tmp_path: Path) -> None:
     output = tmp_path / "immutable-input"
-    provider = acquisition_cli.AlpacaSipHistoricalBarsProvider(_FakeAlpacaTransport())
-    acquisition_cli.publish_tqqq_core_only_p1_inputs(provider, output_root=output, observed_at="2026-08-15T00:00:00Z", producer=_producer())
+    binding.publish_tqqq_core_only_p1_inputs(_V1Provider(), output_root=output, observed_at="2026-08-15T00:00:00Z", producer=_producer())
     completion = binding.build_tqqq_core_only_p1_remote_completion(output)
     completion["members"]["bars.json"] = "0" * 64  # type: ignore[index]
     completion_path = tmp_path / binding.REMOTE_COMPLETION_FILENAME
@@ -331,160 +292,8 @@ def test_remote_completion_marker_rejects_any_remote_member_drift(tmp_path: Path
         binding.verify_tqqq_core_only_p1_remote_completion(output, completion_path)
 
 
-def test_transport_failure_stops_without_retry_or_root(tmp_path: Path) -> None:
-    output = tmp_path / "immutable-input"
-    transport = _FakeAlpacaTransport(fail_on="TQQQ")
-    provider = acquisition_cli.AlpacaSipHistoricalBarsProvider(transport)
-
-    with pytest.raises(acquisition_cli.P1InputUnavailableError, match="INPUT_UNAVAILABLE"):
-        acquisition_cli.publish_tqqq_core_only_p1_inputs(
-            provider,
-            output_root=output,
-            observed_at="2026-08-15T00:00:00Z",
-            producer=_producer(),
-        )
-
-    assert [call["params"]["symbols"] for call in transport.calls] == ["QQQ", "TQQQ"]
-    assert not output.exists()
-
-
-@pytest.mark.parametrize(
-    ("status", "reason_code", "provider_retry_state"),
-    [
-        (401, "ALPACA_AUTHENTICATION_FAILED", "NOT_TRIGGERED"),
-        (403, "ALPACA_SIP_ACCESS_FORBIDDEN", "SIP_403_EXHAUSTED"),
-        (429, "ALPACA_RATE_LIMITED", "NOT_TRIGGERED"),
-        (503, "ALPACA_SERVICE_UNAVAILABLE", "NOT_TRIGGERED"),
-        (400, "ALPACA_REQUEST_REJECTED", "NOT_TRIGGERED"),
-    ],
-)
-def test_http_alpaca_unavailability_is_classified_without_exposing_a_response(
-    monkeypatch: pytest.MonkeyPatch, status: int, reason_code: str, provider_retry_state: str
-) -> None:
-    calls: list[object] = []
-    retry_delays: list[float] = []
-
-    def _raise_http_error(*_args: object, **_kwargs: object) -> object:
-        calls.append(_args[0])
-        raise HTTPError(
-            "https://data.alpaca.markets/v2/stocks/bars", status, "hidden", None, None
-        )
-
-    monkeypatch.setattr(acquisition_cli, "urlopen", _raise_http_error)
-    transport = acquisition_cli.AlpacaSipHttpTransport(
-        "test-key", "test-secret", sleep_fn=retry_delays.append
-    )
-    assert transport.provider_retry_state == "NOT_TRIGGERED"
-
-    with pytest.raises(acquisition_cli.P1InputUnavailableError) as error:
-        transport(
-            url="https://data.alpaca.markets/v2/stocks/bars",
-            params={"symbols": "TQQQ"},
-        )
-
-    assert str(error.value) == reason_code
-    assert error.value.reason_code == reason_code
-    assert len(calls) == (2 if status == 403 else 1)
-    assert retry_delays == ([60] if status == 403 else [])
-    assert transport.provider_retry_state == provider_retry_state
-
-
-def test_alpaca_forbidden_retry_reuses_the_exact_request(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    request_urls: list[str] = []
-    retry_delays: list[float] = []
-
-    class _SuccessResponse:
-        status = 200
-
-        def __enter__(self) -> _SuccessResponse:
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return b'{"bars":{"TQQQ":[]}}'
-
-    def _forbidden_then_success(request: object, **_kwargs: object) -> object:
-        request_urls.append(str(getattr(request, "full_url")))
-        if len(request_urls) == 1:
-            raise HTTPError("https://data.alpaca.markets/v2/stocks/bars", 403, "hidden", None, None)
-        return _SuccessResponse()
-
-    monkeypatch.setattr(acquisition_cli, "urlopen", _forbidden_then_success)
-
-    transport = acquisition_cli.AlpacaSipHttpTransport(
-        "test-key", "test-secret", sleep_fn=retry_delays.append
-    )
-    result = transport(
-        url="https://data.alpaca.markets/v2/stocks/bars",
-        params={"symbols": "TQQQ", "timeframe": "1Day", "end": "2026-08-21", "feed": "sip"},
-    )
-
-    assert result == {"bars": {"TQQQ": []}}
-    assert retry_delays == [60]
-    assert len(request_urls) == 2
-    assert request_urls[0] == request_urls[1]
-    assert transport.provider_retry_state == "SIP_403_RECOVERED"
-
-
-def test_malformed_provider_payload_is_a_contract_failure_not_a_retryable_outage() -> None:
-    provider = acquisition_cli.AlpacaSipHistoricalBarsProvider(
-        lambda **_kwargs: {
-            "bars": {"TQQQ": [{"t": "2026-08-19T00:00:00Z"}]}
-        }
-    )
-
-    with pytest.raises(
-        binding.TqqqCoreOnlyP1BindingError, match="data-only acquisition failed"
-    ):
-        provider.fetch_historical_bars(
-            symbol="TQQQ",
-            calendar_id="XNYS",
-            timezone="America/New_York",
-            adjustment_policy="total_return_adjusted",
-            feed="SIP",
-            date_cutoff="2026-07-31",
-        )
-
-
-def test_cli_classifies_temporary_provider_unavailability_as_inconclusive(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    output = tmp_path / "immutable-input"
-    provider = acquisition_cli.AlpacaSipHistoricalBarsProvider(_FakeAlpacaTransport(fail_on="TQQQ"))
-
-    assert acquisition_cli.main(
-        ["--output-root", str(output), "--observed-at", "2026-08-15T00:00:00Z"],
-        provider=provider,
-        producer=_producer(),
-    ) == 2
-
-    assert capsys.readouterr().out == (
-        '{"candidate_id": "tqqq_core_only_p2_v1", "reason": "INPUT_UNAVAILABLE", '
-        '"status": "PARKED", "verdict": "INCONCLUSIVE"}\n'
-    )
-    assert not output.exists()
-
-
-def test_cli_without_injected_provider_parks_without_root(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    output = tmp_path / "immutable-input"
-
-    assert acquisition_cli.main(["--output-root", str(output), "--observed-at", "2026-08-15T00:00:00Z"]) == 2
-
-    assert capsys.readouterr().out == '{"status":"PARKED"}\n'
-    assert not output.exists()
-
-
-def test_alpaca_slice_has_no_ibkr_fallback_or_credential_handling() -> None:
-    source = inspect.getsource(acquisition_cli).lower()
-    binding_source = inspect.getsource(binding).lower()
-
-    for forbidden in ("ibkr", "gateway", "credential", "authorization", "pagination", "place_order", "placeorder", "replay", "p3"):
-        assert forbidden not in source
-    assert "ibkr" not in binding_source
+def test_binding_has_no_ibkr_fallback() -> None:
+    assert "ibkr" not in inspect.getsource(binding).lower()
 
 
 def test_binding_freezes_private_short_term_cloud_storage_and_shared_metadata_lifecycle() -> None:

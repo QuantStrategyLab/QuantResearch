@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 import us_equity_strategies.entrypoints as entrypoints
 
-from us_equity_snapshot_pipelines.lifecycle import soxl_core_only_p3_evidence_summary as evidence_summary
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "run_soxl_core_only_p3_isolated.py"
 P2_CANDIDATE = Path(__file__).parents[1] / "config" / "soxl_soxx_core_only_p2_v3.json"
@@ -335,16 +334,6 @@ def test_replay_accounting_charges_cash_legs_and_conserves_equity(
         assert portfolio.cash_balance + sum(p.market_value for p in portfolio.positions) == pytest.approx(
             portfolio.total_equity
         )
-    outer = {
-        "schema_version": module.ISOLATED_REPLAY_RESULT_SCHEMA,
-        "status": "SUCCESS", "execution_identity": {"revision": "d" * 40},
-        "p2_identity": {"candidate_id": module.P2_CANDIDATE_ID, "config_sha256": module.P2_CONFIG_SHA256},
-        "replay": result,
-    }
-    outer["result_sha256"] = evidence_summary._sha256(outer)
-    metrics, _ = evidence_summary._replay_summary(outer, cost_bps=cost_bps)
-    assert metrics["net_return"] == pytest.approx(expected_equity / 100_000.0 - 1.0)
-    assert metrics["cagr"] == pytest.approx((expected_equity / 100_000.0) ** 126 - 1.0)
 
 
 def test_opt_in_replay_attribution_matches_hand_calculation_and_natural_drift() -> None:

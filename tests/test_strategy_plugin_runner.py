@@ -13,7 +13,7 @@ from pathlib import Path  # noqa: E402
 import pandas as pd  # noqa: E402
 from quant_strategy_plugins import strategy_plugin_runner as base_runner  # noqa: E402
 
-from us_equity_snapshot_pipelines.research.crisis_response_research import ROUTE_TRUE_CRISIS  # noqa: E402
+from quant_strategy_plugins.crisis_response_research import ROUTE_TRUE_CRISIS  # noqa: E402
 from us_equity_snapshot_pipelines.strategy_plugin_runner import (  # noqa: E402
     GENERAL_MARKET_REGIME_NOTIFICATION_TARGET,
     IBIT_SMART_DCA_STRATEGY,
@@ -612,13 +612,3 @@ output_dir = "{output_dir}"
     assert loaded["strategy_plugins"][0]["strategy"] == STRATEGY_NAME
     assert exit_code == 0
     assert (output_dir / "latest_signal.json").exists()
-
-
-def test_strategy_plugin_runner_example_config_uses_default_mode_without_duplicate_entry_mode() -> None:
-    config = load_plugin_config(Path("docs/examples/strategy_plugins.example.toml"))
-
-    assert config["default_mode"] == "shadow"
-    assert "mode" not in config["strategy_plugins"][0]
-    assert config["strategy_plugins"][0]["outputs"]["output_dir"].endswith(
-        "tqqq_growth_income/plugins/crisis_response_shadow"
-    )

@@ -10,16 +10,16 @@ places no trades and does not make an artifact live-ready by itself.
 
 ## Stack
 
-Python 3.11, setuptools, pytest, ruff, optional `ai` extra. Many frozen research
-contracts and evidence records live under `docs/`.
+Python 3.11, setuptools, pytest, Ruff and import-linter. Frozen research
+inputs live under `config/` and `docs/research/`.
 
 ## Layout
 
 - `src/us_equity_snapshot_pipelines/` — pipeline, artifact and research code.
-- `scripts/` — publish, replay, audit and research entry points.
-- `docs/` — artifact contracts, runbooks, research records and evidence.
+- `scripts/` — publication, review and record entry points.
+- `docs/` — artifact contract, operations and research documentation.
 - `docs/research/` — frozen research baselines and contracts.
-- `config/` — strategy mandates and publication configuration.
+- `config/` — market data settings, research mandates and frozen candidates.
 - `data/` — tracked placeholders; input and output are ignored.
 - `tests/` — pipeline, contract and research-replay tests.
 
@@ -29,13 +29,13 @@ Run from the repository root. These mirror `.github/workflows/ci.yml`, without
 the CI-only setup steps.
 
 ```bash
-python -m pip install -e '.[test,ai]' 'ruff==0.15.9'
+python -m pip install -e '.[test]' 'ruff==0.15.9' 'import-linter'
 python -m ruff check .
+PYTHONPATH=src lint-imports
 python -m pytest -q
 ```
 
-CI also runs an isolated locked TQQQ runtime check and a separate review-delivery
-job. Research workflows that read real market data are not local checks.
+CI also runs an isolated locked TQQQ runtime check. Research workflows that read real market data are not local checks.
 
 Organization documentation rules run in CI via `QuantStrategyLab/.github/.github/workflows/docs-acceptance.yml` (`Documentation check`), or offline with a sibling `QuantStrategyLab/.github` checkout (`git clone https://github.com/QuantStrategyLab/.github ../.github && python3 ../.github/scripts/check_style.py --root . --phase 2`).
 
