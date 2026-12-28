@@ -1,15 +1,20 @@
-"""One writer, one dedicated account. All times are New York local, amounts in cents.
+"""One dedicated account. All times are New York local, amounts in cents.
 
 Persist each returned journal before proceeding. Only a successful unique
 write_attempt grants a single, non-recoverable dispatch right. Call step
 again immediately with fresh facts and just_written set to that journal.
 Never reconstruct this right on restart. Unknown outcomes stay reserved.
-An independent reader calls step without that right and consumes only alarm.
+The timed policy has one writer and an independent alarm reader.
+
+Both jobs append DayJournal at the next sequence against the prior head.
+Reload on conflict. Recheck the head before dispatch. Submit journal.intent
+or cancel journal.broker_id once, without retries. Require terminal detail.
+Supply peer_age only when both jobs are ready.
 """
 
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
-from typing import NamedTuple
+from typing import Literal, NamedTuple, Protocol
 
 if __package__:
     from .intraday_engine import WINDOW, Market, closing_reason, latest_check, signal
@@ -51,7 +56,7 @@ class Order(NamedTuple):
     check: datetime  # Stable identity is (check, entry or exit).
     symbol: str
     quantity: int  # Signed original quantity
-    limit: int | None = None  # IOC entry only
+    limit: int | None = None  # Entry only
     at: datetime | None = None  # Timed market exit only
 
 
@@ -69,12 +74,18 @@ class Fill(NamedTuple):
     quantity: int
 
 
+class Capabilities(NamedTuple):
+    ioc: bool
+    timed: bool
+
+
 @dataclass(frozen=True)
 class Broker:
     """Complete account and accepted orders, plus reports for the reserved pair.
     Map broker identities to (check, leg) and flag unknown orders, changed
     terms and pending cancels as conflicts. Final requires verified IOC termination.
     """
+    capabilities = Capabilities(ioc=True, timed=True)
     current: bool
     symbol: str | None = None
     position: int = 0
@@ -321,8 +332,241 @@ def _consistent(j, now):
     return j.attempt == "activate_now" and j.covered and j.closing and bool(j.final)
 
 
-def step(m: Market, c: Controls, j: Journal | None, b: Broker, *,
-         just_written: Journal | None = None, responding: bool = True) -> Step:
+class DayIntent(NamedTuple):
+    check: datetime
+    symbol: str
+    side: Literal["buy", "sell"]
+    shares: int
+    kind: Literal["limit", "market"]
+    limit: int | None
+    number: int = 1
+    validity: str = "RTH_DAY"
+
+    @property
+    def key(self):
+        return f"{self.check.isoformat()}:{self.side}:{self.number}"
+
+
+class Report(NamedTuple):
+    intent: DayIntent
+    broker_id: str
+    status: Literal["working", "filled", "cancelled", "expired", "rejected"]
+    cumulative: int
+    transient: bool = False
+
+
+@dataclass(frozen=True)
+class DaySnapshot:
+    """All working orders, terminal detail for the current attempt and signed
+    fills for the entry and both sale attempts. Resolve by ID or unique tag
+    and exact terms. Flag ambiguous matches and foreign activity as conflict.
+    """
+    current: bool  # Fresh and complete, including positions and execution history.
+    settled: int
+    equity: int
+    sellable: int = 0
+    symbol: str | None = None
+    position: int = 0
+    orders: tuple[Report, ...] = ()
+    terminal: Report | None = None
+    reports: tuple[Fill, ...] = ()
+    conflict: bool = False
+    halted: bool = False
+    capabilities = Capabilities(ioc=False, timed=False)
+
+
+class Outcome(NamedTuple):
+    status: Literal["accepted", "rejected", "unknown"]
+    broker_id: str | None = None
+
+
+class Port(Protocol):
+    def snapshot(self, since: datetime, ids: tuple[str, ...]) -> DaySnapshot: ...
+    def submit(self, intent: DayIntent) -> Outcome: ...
+    def cancel(self, broker_id: str) -> Outcome: ...
+
+
+@dataclass(frozen=True)
+class DayJournal(Journal):
+    sequence: int = 0
+    intent: DayIntent | None = None
+    broker_id: str | None = None
+    reconciled: tuple[Report, frozenset[Fill]] | None = None
+
+
+def _reserve(j, now, intent):
+    prepared = replace(j, intent=intent, since=now, attempt="submit", broker_id=None)
+    return Step("closing" if j.closing else "flat", "write_attempt", intent.side, prepared)
+
+
+def _day_flat(m, c, j, b, check, target, touch, backup, dispatch):
+    if any((b.position, b.symbol, b.orders, b.terminal, b.reports, j.fills, j.final is not None)):
+        return _review(j)
+    admit = touch and not backup and not b.halted and m.now.time() <= time(15, 30)
+    order, reason = _entry(m, c, j, check, target) if admit else (None, "entry_closed")
+    if j.entry:
+        if dispatch and order == j.entry:
+            return Step("entering", "submit", reason, j)
+        return Step("entering", "wait", "entry_unconfirmed", j)
+    if not order:
+        if reason == "zero_size":
+            j = replace(j, skipped=j.skipped | {check})
+        return Step("flat", "wait", reason, j)
+    intent = DayIntent(check, order.symbol, "buy", order.quantity, "limit", order.limit)
+    return _reserve(replace(j, entry=order, skipped=j.skipped - {check}, reconciled=None), m.now, intent)
+
+
+def _sell(m, j, b, touch, number):
+    if not j.closing:
+        return Step("held", "wait", "exposed", j)
+    if not touch or b.halted or b.sellable != b.position:
+        return Step("closing", "wait", "cannot_sell", j, alarm="unresolved_exposure")
+    intent = DayIntent(j.entry.check, j.entry.symbol, "sell", b.position, "market", None, number)
+    return _reserve(j, m.now, intent)
+
+
+def _day_working(m, j, report, state, touch, dispatch):
+    sale = j.intent.side == "sell"
+    if report.status != "working" or report.cumulative == j.intent.shares or (j.final and not sale):
+        return _review(j)
+    if not sale and touch:
+        if j.attempt != "cancel":
+            return Step(state, "write_attempt", "drain", replace(j, attempt="cancel", since=m.now))
+        if dispatch:
+            return Step(state, "cancel", "drain", j)
+    return Step(state, "wait", "working", j)
+
+
+def _day_report(m, j, b, check, touch, dispatch, entered):
+    intent = j.intent
+    sale = intent.side == "sell"
+    state = "closing" if j.closing else "entering"
+    report = b.orders[0] if b.orders else b.terminal
+    if not report:
+        if not sale:
+            return _sell(m, j, b, touch, 1)
+        if dispatch and touch and not b.halted and b.sellable == b.position == intent.shares:
+            return Step("closing", "submit", "sell", j)
+        return Step("closing", "wait", "sale_unconfirmed", j)
+    if report.intent != intent or not report.broker_id or j.broker_id not in (None, report.broker_id):
+        return _review(j)
+    j = replace(j, broker_id=report.broker_id)
+    filled = intent.shares - b.position if sale else entered
+    if not 0 <= filled <= report.cumulative <= intent.shares:
+        return _review(j)
+    if b.orders:
+        return _day_working(m, j, report, state, touch, dispatch)
+    if report.status not in ("cancelled", "expired", "rejected", "filled"):
+        return _review(j)
+    if report.status == "filled" and report.cumulative != intent.shares:
+        return _review(j)
+    if filled != report.cumulative:
+        return Step(state, "wait", "await_fills", j)
+    j = replace(j, reconciled=(report, j.fills))
+    if not b.position:
+        return _finish(replace(j, intent=None, broker_id=None), check, entered)
+    if not sale:
+        return _sell(m, replace(j, final=entered, attempt=""), b, touch, 1)
+    if report.status == "filled" or not report.transient or intent.number != 1:
+        return _review(j, "sale_exhausted")
+    return _sell(m, j, b, touch, 2)
+
+
+def _day_plan(m, c, j, b, backup, dispatch):
+    check = latest_check(m.now)
+    ready = check and check <= m.through <= m.now
+    target = signal(m, check) if ready and not (j.locked or j.closing) else None
+    touch = c.lease and c.session and time(9, 30) <= m.now.time() < m.close
+    if j.entry:
+        changed = ready and target != j.entry.symbol
+        stale = check and not ready and m.now - check >= WINDOW
+        if changed or stale or j.locked:
+            j = replace(j, closing=True)
+    if not b.current:
+        return Step("review", "alarm", "broker_unavailable", j, alarm="broker_unavailable")
+    if not j.entry or (dispatch and not j.final and j.attempt == "submit"):
+        return _day_flat(m, c, j, b, check, target, touch, backup, dispatch)
+    totals = _totals(j, Broker(True, position=b.position, reports=b.reports))
+    if not totals or b.symbol != (j.entry.symbol if b.position else None):
+        return _review(j)
+    j, entered, exited = totals
+    if j.final not in (None, entered) or (exited and j.intent.side != "sell"):
+        return _review(j)
+    if not j.final and not (b.orders or b.terminal):
+        return Step("closing" if j.closing else "entering", "wait", "entry_unconfirmed", j)
+    return _day_report(m, j, b, check, touch, dispatch, entered)
+
+
+def _day_entry_valid(j, now):
+    entry = j.entry
+    if not j.intent or not j.since or not entry.check <= j.since <= now or entry.check.date() != j.day:
+        return False
+    return entry.symbol in ("TQQQ", "SQQQ") and type(entry.quantity) is int and entry.quantity > 0
+
+
+def _day_intent_valid(j):
+    entry, intent = j.entry, j.intent
+    if intent.side == "sell":
+        return (j.closing and j.final and j.attempt == "submit" and intent.number in (1, 2)
+                and 0 < intent.shares <= j.final
+                and intent == DayIntent(entry.check, entry.symbol, "sell", intent.shares, "market", None, intent.number))
+    return (intent == DayIntent(entry.check, entry.symbol, "buy", entry.quantity, "limit", entry.limit)
+            and (j.attempt == "" if j.final else j.attempt in ("submit", "cancel")))
+
+
+def _day_consistent(j, now):
+    if j.sequence < 0 or j.covered or j.active:
+        return False
+    if not j.entry:
+        return not any((j.intent, j.since, j.attempt, j.broker_id, j.closing))
+    return _day_entry_valid(j, now) and _day_intent_valid(j)
+
+
+def _day_blocked(m, c, j, b):
+    if not isinstance(j, DayJournal) or j.day > m.now.date() or m.close > time(16) or c.futures:
+        return "missing_session"
+    if j.review or b.conflict or len(b.orders) + bool(b.terminal) > 1 or not _day_consistent(j, m.now):
+        return "contradiction"
+    return None
+
+
+def _day_alarm(result, now, carry, late, responding):
+    if result.state != "flat" and (carry or now.time() >= time(15, 58, 15)):
+        return "close_incident"
+    if late:
+        return "attempt_timeout"
+    return result.alarm if responding else "lost_supervision"
+
+
+def _software(m, c, j, b, backup, responding, dispatch):
+    if blocked := _day_blocked(m, c, j, b):
+        return _review(j, blocked)
+    carry = j.day < m.now.date()
+    late = j.attempt and m.now - j.since >= timedelta(seconds=30)
+    ended = j.ended or c.sleeve_loss >= c.budget
+    clock = replace(m, now=m.now - timedelta(seconds=15)) if backup else m
+    reason = closing_reason(clock, c.permit, j.baseline - b.equity, c.daily_limit, j.locked or ended)
+    locked = bool(reason or carry or late or not responding)
+    j = replace(j, locked=locked, ended=ended)
+    result = _day_plan(m, replace(c, settled=b.settled), j, b, backup, dispatch)
+    return result._replace(alarm=_day_alarm(result, m.now, carry, late, responding))
+
+
+def _software_step(m, c, j, b, just_written, responding, backup, peer_age):
+    healthy = responding and peer_age is not None and timedelta(0) <= peer_age < timedelta(seconds=30)
+    result = _software(m, c, j, b, backup, healthy, just_written == j)
+    if isinstance(j, DayJournal) and result.journal != j:
+        return result._replace(journal=replace(result.journal, sequence=j.sequence + 1))
+    return result
+
+
+def step(m: Market, c: Controls, j: Journal | None, b: Broker | DaySnapshot, *,
+         just_written: Journal | None = None, responding: bool = True, backup: bool = False,
+         peer_age: timedelta | None = None) -> Step:
+    if b.capabilities == Capabilities(False, False):
+        return _software_step(m, c, j, b, just_written, responding, backup, peer_age)
+    if b.capabilities != Capabilities(True, True) or isinstance(j, DayJournal) or backup:
+        return _review(j, "policy_mismatch")
     close = datetime.combine(m.now.date(), m.close, m.now.tzinfo)
     if not j or j.day != m.now.date() or m.close > time(16):
         return _review(j, "missing_session")
