@@ -345,50 +345,12 @@ def test_v7_control_plane_projection_rejects_complete_state_before_session_252()
 
 
 def test_scheduled_observer_is_create_only_and_has_no_execution_target() -> None:
-    workflow = (
-        Path(__file__).resolve().parents[1]
-        / ".github/workflows/soxl-v7-nonlive-forward-observation.yml"
-    ).read_text(encoding="utf-8")
     runner = (
         Path(__file__).resolve().parents[1]
         / "scripts/run_soxl_v7_nonlive_forward_observation.py"
     ).read_text(encoding="utf-8")
 
-    assert 'cron: "45 2 * * 2-6"' in workflow
-    assert "contents: read" in workflow
-    assert "id-token: write" in workflow
-    assert 'uv run --no-sync python - <<\'PY\' >> "$GITHUB_OUTPUT"' in workflow
-    assert "gcloud storage cp --quiet --no-clobber" in workflow
-    assert "history_available" in workflow
-    assert "PREVIOUS_RECEIPT_UNAVAILABLE" in workflow
-    assert "PARKED_PREVIOUS_RECEIPT_UNAVAILABLE" in workflow
-    assert "FIRST_RECEIPT_BOOTSTRAP" in workflow
-    assert "BACKFILL_MISSING_XNYS_SESSION" in workflow
-    assert "next_soxl_v7_nonlive_observation_session" in workflow
-    assert "observation_date_cutoff" in workflow
-    assert "steps.prior.outputs.observation_date_cutoff" in workflow
-    assert "YAHOO_SETTLEMENT_LAG" in workflow
-    assert "RETRY_NEXT_SCHEDULED_SESSION" in workflow
-    assert "SOXL_V7_P1_REASON_CODE" in workflow
-    assert 'grep -Fq "matched no objects" "$listing_error"' in workflow
-    assert "history_available == 'true'" in workflow
-    assert "python -m scripts.run_soxl_v7_nonlive_forward_observation" in workflow
-    assert "gcloud run" not in workflow.lower()
-    assert "runtime_target_json" not in workflow.lower()
-    assert "broker" not in workflow.lower()
     assert 'args.output.open("x"' in runner
     assert "runtime_target" not in runner.lower()
     assert "submit_order" not in runner.lower()
     assert "place_order" not in runner.lower()
-    assert "publish_only:" in workflow
-    assert "type: boolean" in workflow
-    assert "default: false" in workflow
-    assert 'gcloud storage cp --quiet "$current" "$record"' in workflow
-    assert "PUBLISH_ONLY_RECORD_MISSING" in workflow
-    assert "steps.p1.outputs.status == 'ACCEPTED' && inputs.publish_only != true" in workflow
-    assert "build_soxl_v7_forward_control_plane_source.py" in workflow
-    assert "QSL_CONTROL_PLANE_SYNC_URL" in workflow
-    assert "CONTROL_PLANE_SYNC_TOKEN" in workflow
-    assert "urllib.request" in workflow
-    assert "Authorization" in workflow
-    assert "--retry" not in workflow

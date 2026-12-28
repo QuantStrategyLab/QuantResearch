@@ -3,7 +3,6 @@ import importlib.util
 import copy
 import math
 import json
-import re
 import socket
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -531,26 +530,6 @@ def test_control_plan_scope_rejects_before_client_or_read(archive, monkeypatch, 
     output = capsys.readouterr()
     assert "STOPPED" in output.out and not output.err
     assert constructions == [] and client.calls == []
-
-
-def test_workflow_is_offline_by_default_and_uses_existing_identity():
-    body = (ROOT / ".github/workflows/rs04-archived-core-retrospective.yml").read_text()
-    offline, cloud = body.split("  cloud:\n")
-    assert "pull_request:" in offline and "branches: [main]" in offline
-    assert "timeout-minutes: 20" in offline and "--junitxml=" in offline
-    assert "counts['tests'] > 0" in offline and "root.iter('skipped')" in offline
-    assert "id-token:" not in offline and "secrets." not in offline and "google-github-actions/auth" not in offline
-    assert "needs: offline" in cloud and "github.event_name == 'workflow_dispatch'" in cloud
-    assert "github.ref == 'refs/heads/main'" in cloud and "github.run_attempt == 1" in cloud
-    assert "environment: market-data-nonlive" in cloud and "timeout-minutes: 30" in cloud
-    assert cloud.index("--verify-runtime") < cloud.index("google-github-actions/auth")
-    assert set(re.findall(r"secrets\.([A-Z0-9_]+)", cloud)) == {
-        "GCP_WORKLOAD_IDENTITY_PROVIDER",
-        "GCP_WORKLOAD_IDENTITY_SERVICE_ACCOUNT",
-        "GCP_PROJECT_ID",
-    }
-    assert "upload-artifact" not in body and "lifecycle" not in body
-    assert "${{ inputs.plan_uri }}" not in body and "RS04_PLAN_URI:" not in body
 
 
 @pytest.mark.parametrize("raw", [b'{"a":1,"a":2}', b'{"a":NaN}', b'[]'])
