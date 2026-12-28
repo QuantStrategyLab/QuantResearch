@@ -2,7 +2,7 @@ name: Monthly strategy records
 
 on:
   schedule:
-    - cron: "37 7 3 * *"
+    - cron: "37 2 3 * *"
   workflow_dispatch:
 
 permissions:
