@@ -456,20 +456,30 @@ def _day_report(m, j, b, check, touch, dispatch, entered):
         return _review(j)
     if b.orders:
         return _day_working(m, j, report, state, touch, dispatch)
+    return _day_terminal(m, j, b, check, touch, report, state, entered, filled)
+
+
+def _day_terminal(m, j, b, check, touch, report, state, entered, filled):
     if report.status not in ("cancelled", "expired", "rejected", "filled"):
         return _review(j)
-    if report.status == "filled" and report.cumulative != intent.shares:
+    if report.status == "filled" and report.cumulative != j.intent.shares:
         return _review(j)
     if filled != report.cumulative:
         return Step(state, "wait", "await_fills", j)
     j = replace(j, reconciled=(report, j.fills))
     if not b.position:
         return _finish(replace(j, intent=None, broker_id=None), check, entered)
-    if not sale:
+    if j.intent.side != "sell":
         return _sell(m, replace(j, final=entered, attempt=""), b, touch, 1)
-    if report.status == "filled" or not report.transient or intent.number != 1:
+    if report.status == "filled" or not report.transient or j.intent.number != 1:
         return _review(j, "sale_exhausted")
     return _sell(m, j, b, touch, 2)
+
+
+def _day_should_close(m, j, check, ready, target):
+    changed = ready and target != j.entry.symbol
+    stale = check and not ready and m.now - check >= WINDOW
+    return changed or stale or j.locked
 
 
 def _day_plan(m, c, j, b, backup, dispatch):
@@ -477,15 +487,16 @@ def _day_plan(m, c, j, b, backup, dispatch):
     ready = check and check <= m.through <= m.now
     target = signal(m, check) if ready and not (j.locked or j.closing) else None
     touch = c.lease and c.session and time(9, 30) <= m.now.time() < m.close
-    if j.entry:
-        changed = ready and target != j.entry.symbol
-        stale = check and not ready and m.now - check >= WINDOW
-        if changed or stale or j.locked:
-            j = replace(j, closing=True)
+    if j.entry and _day_should_close(m, j, check, ready, target):
+        j = replace(j, closing=True)
     if not b.current:
         return Step("review", "alarm", "broker_unavailable", j, alarm="broker_unavailable")
     if not j.entry or (dispatch and not j.final and j.attempt == "submit"):
         return _day_flat(m, c, j, b, check, target, touch, backup, dispatch)
+    return _day_reconcile(m, j, b, check, touch, dispatch)
+
+
+def _day_reconcile(m, j, b, check, touch, dispatch):
     totals = _totals(j, Broker(True, position=b.position, reports=b.reports))
     if not totals or b.symbol != (j.entry.symbol if b.position else None):
         return _review(j)
@@ -567,6 +578,10 @@ def step(m: Market, c: Controls, j: Journal | None, b: Broker | DaySnapshot, *,
         return _software_step(m, c, j, b, just_written, responding, backup, peer_age)
     if b.capabilities != Capabilities(True, True) or isinstance(j, DayJournal) or backup:
         return _review(j, "policy_mismatch")
+    return _timed_step(m, c, j, b, just_written, responding)
+
+
+def _timed_step(m, c, j, b, just_written, responding):
     close = datetime.combine(m.now.date(), m.close, m.now.tzinfo)
     if not j or j.day != m.now.date() or m.close > time(16):
         return _review(j, "missing_session")
