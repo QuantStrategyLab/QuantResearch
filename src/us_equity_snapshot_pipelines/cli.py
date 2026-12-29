@@ -41,10 +41,6 @@ COMMANDS: dict[str, CommandSpec] = {
         "us_equity_snapshot_pipelines.russell_1000_inputs",
         summary="Update Russell 1000 input data",
     ),
-    "run-strategy-plugins": CommandSpec(
-        "us_equity_snapshot_pipelines.strategy_plugin_runner",
-        summary="Run registered strategy plugins",
-    ),
     # Shadow & Live Health
     "build-live-strategy-health-report": CommandSpec(
         "us_equity_snapshot_pipelines.pipelines.live_strategy_health",
@@ -77,18 +73,6 @@ COMMANDS: dict[str, CommandSpec] = {
     "run-russell-top50-shadow-cycle": CommandSpec(
         "us_equity_snapshot_pipelines.russell_leader_rotation_shadow_cycle",
         summary="Run Russell Top50 shadow cycle",
-    ),
-    "build-crisis-context-pack": CommandSpec(
-        "us_equity_snapshot_pipelines.research.crisis_context_research",
-        summary="Build crisis context pack",
-    ),
-    "build-crisis-response-shadow-signal": CommandSpec(
-        "us_equity_snapshot_pipelines.research.crisis_response_shadow_plugin",
-        summary="Build crisis response shadow signal",
-    ),
-    "build-taco-rebound-shadow-signal": CommandSpec(
-        "us_equity_snapshot_pipelines.research.taco_rebound_shadow_plugin",
-        summary="Build TACO rebound shadow signal",
     ),
     # Backtest, Research & Promotion
     "backtest-global-etf-offensive-rotation": CommandSpec(
@@ -191,37 +175,9 @@ COMMANDS: dict[str, CommandSpec] = {
         "us_equity_snapshot_pipelines.soxl_soxx_trend_income_archive",
         summary="Archive SOXL/SOXX trend income",
     ),
-    "backtest-tecl-xlk-trend-income": CommandSpec(
-        "us_equity_snapshot_pipelines.pipelines.tecl_xlk_trend_income_backtest",
-        summary="Backtest TECL/XLK trend income",
-    ),
     "archive-tqqq-growth-income": CommandSpec(
         "us_equity_snapshot_pipelines.tqqq_growth_income_archive",
         summary="Archive TQQQ growth income",
-    ),
-    "research-taco-panic-rebound": CommandSpec(
-        "us_equity_snapshot_pipelines.research.taco_panic_rebound_research",
-        summary="Research TACO panic rebound",
-    ),
-    "backtest-taco-panic-rebound-portfolio": CommandSpec(
-        "us_equity_snapshot_pipelines.research.taco_panic_rebound_backtest",
-        summary="Backtest TACO panic rebound portfolio",
-    ),
-    "backtest-taco-panic-rebound-overlay-compare": CommandSpec(
-        "us_equity_snapshot_pipelines.research.taco_panic_rebound_overlay_compare",
-        summary="Compare TACO panic rebound overlays",
-    ),
-    "backtest-crisis-regime-guard": CommandSpec(
-        "us_equity_snapshot_pipelines.research.crisis_regime_guard_research",
-        summary="Backtest crisis regime guard",
-    ),
-    "backtest-crisis-response": CommandSpec(
-        "us_equity_snapshot_pipelines.research.crisis_response_research",
-        summary="Backtest crisis response",
-    ),
-    "research-memory-semiconductor-momentum": CommandSpec(
-        "us_equity_snapshot_pipelines.research.memory_semiconductor_momentum_research",
-        summary="Research memory semiconductor momentum",
     ),
     "research-ibit-smart-dca": CommandSpec(
         "us_equity_snapshot_pipelines.ibit_smart_dca_research",

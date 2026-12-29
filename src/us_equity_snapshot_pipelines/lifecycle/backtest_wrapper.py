@@ -1,4 +1,4 @@
-"""US Equity BacktestRunner — wraps existing backtest scripts for the lifecycle system."""
+"""Fail-closed compatibility adapter for the US equity lifecycle."""
 
 from __future__ import annotations
 
@@ -7,21 +7,8 @@ from typing import Any, Mapping
 
 from quant_platform_kit.strategy_lifecycle.contracts import BacktestResult
 
-# Known backtest entrypoints for US equity strategies
-_US_EQUITY_BACKTEST_SCRIPTS: Mapping[str, str] = {
-    "global_etf_rotation": "backtest_us_equity_strategy_candidates",
-    "mega_cap_leader_rotation": "backtest_mega_cap_leader_rotation",
-    "tqqq_growth_income": "backtest_leveraged_strategy_candidates",
-    "soxl_soxx_trend_income": "backtest_leveraged_strategy_candidates",
-}
-
 
 class UsEquityBacktestRunner:
-    """BacktestRunner for US Equity strategies.
-
-    Wraps the existing backtest scripts in UsEquitySnapshotPipelines/scripts/.
-    """
-
     runner_kind = "placeholder"
 
     def __init__(self, *, scripts_dir: str | None = None):
