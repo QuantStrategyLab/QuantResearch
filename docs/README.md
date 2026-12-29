@@ -1,68 +1,11 @@
-# Documentation
+# Pipeline documentation
 
-2026-12-28 — The retired SOXL, TQQQ, RS04, Batch A, diagnostic, watchdog and readiness runners are available in Git history before the removal commit.
+- [Operator runbook](operator-runbook.md) covers input refresh, publication, shadow cycles and review.
+- [Snapshot artifacts](artifact-contract.md) lists files, validation rules and publication modes.
+- [Market data and forward records](intraday-market-data.md) explains the intraday study and both monthly records.
 
-## Guides and reference
+## Frozen research inputs
 
-- [Alpaca free-plan request windows](alpaca-free-plan-windows.md)
-- [US equity snapshot artifact contract](artifact-contract.md)
-- [Batch A v2 Alpaca SIP Acquisition Entrypoint](batch-a-v2-alpaca-sip-inputs.md)
-- [Frozen benchmark input readback](benchmark-reference-readback.md)
-- [Crisis Context Research V2](crisis-context-research-v2.md)
-- [Crisis Response Notification-Only Spec](crisis-response-live-promotion-spec.md)
-- [Crisis Response Research Roadmap](crisis-response-research-roadmap.md)
-- [Crisis Response V1](crisis-response-v1.md)
-- [日更研究调度看门狗（仅控制面）](daily-research-schedule-watchdog.md)
-- [Free Daily Source Cross-Check](free-daily-source-crosscheck.md)
-- [Global ETF learning input adapter](global-etf-learning-inputs.md)
-- [Global ETF Offensive Rotation Research](global-etf-offensive-rotation-research.md)
-- [Global ETF Rotation Snapshot-Side Management](global-etf-rotation-snapshot-management.md)
-- [Historical Combo P1 Input and P3 Pre-Verification Contract](historical-combo-p1-p3-input-contract.md)
-- [Historical Combo P3 Evidence Index Contract](historical-combo-p3-evidence-index-contract.md)
-- [Historical Combo P3 Synthetic Cost and OOS Replay Contract](historical-combo-p3-synthetic-replay-contract.md)
-- [Index LEAPS Growth Overlay Research](index-leaps-growth-overlay-research.md)
-- [IWB single-filing capture preparation](iwb-sec-single-filing-capture.md)
-- [Leveraged Strategy Candidate Research Gate](leveraged-strategy-candidate-research.md)
-- [Live Strategy Health Report](live-strategy-health-report.md)
-- [Live Strategy Optimization Feedback](live-strategy-optimization-feedback.md)
-- [Live Strategy Research Expansion Plan - 2026-06-20](live-strategy-research-expansion.md)
-- [Russell Top50 Leader Rotation Dynamic Universe Validation](mega-cap-leader-rotation-dynamic-validation.md)
-- [Memory Semiconductor Momentum Research](memory-semiconductor-momentum-research.md)
-- [Migration inventory](migration-inventory.md)
-- [Multi-Strategy Research Driver Template v1](multi-strategy-driver-template.md)
-- [Offensive Live Strategy Research Roadmap](offensive-live-strategy-research-roadmap.md)
-- [Operator Runbook](operator-runbook.md)
-- [Portfolio Candidate Readiness Re-Evaluation (Research Only)](portfolio-candidate-readiness.md)
-- [R3-v2 Free Dual-Source Full OHLCV Assurance Diagnostic](r3-v2-free-source-assurance.md)
-- [R3-v2 Free Dual-Source Price-Only Assurance Diagnostic](r3-v2-price-only-assurance.md)
-- [Cloud-only research input pilot](research-input-pilot.md)
-- [RS-04 cloud archive recovery](rs04-cloud-archive.md)
-- [Snapshot AI audit automation](snapshot-ai-audit-automation.md)
-- [SOXL/SOXX Core-only P1 Input Contract](soxl-core-only-p1-contract.md)
-- [SOXL/SOXX Core-only P2 v2 Research Candidate](soxl-core-only-p2-v2-research.md)
-- [SOXL/SOXX Core-Only P2 v3 Research Candidate](soxl-core-only-p2-v3-research.md)
-- [SOXL/SOXX Core-only P2 v4 Free Split-Close Candidate](soxl-core-only-p2-v4-free-split-close-research.md)
-- [SOXL/SOXX Core-only P3 Evidence Plan](soxl-core-only-p3-evidence-plan.md)
-- [SOXL/SOXX Core-only P3 Evidence Summary](soxl-core-only-p3-evidence-summary.md)
-- [SOXL/SOXX Core-only P3 Input Materializer](soxl-core-only-p3-input-materializer.md)
-- [SOXL core-only P3 isolated runtime](soxl-core-only-p3-isolated-runtime.md)
-- [SOXL/SOXX Core-only P3 Offline Evidence Run](soxl-core-only-p3-offline-evidence-run.md)
-- [SOXL Isolated Research Preflight](soxl-isolated-research-preflight.md)
-- [SOXL P1--P3 Daily Research Driver](soxl-p1-p3-daily-research.md)
-- [SOXL P3 Strategy Performance Contract](soxl-p3-strategy-performance-contract.md)
-- [SOXL/SOXX Chandelier Stop Research](soxl-soxx-chandelier-stop-research.md)
-- [SOXL V7 Long-Horizon Risk Observation](soxl-v7-long-horizon-risk-observation.md)
-- [SOXL V7 Non-Live Forward Observation](soxl-v7-nonlive-forward-observation.md)
-- [SOXL V7 R5 native archive tool](soxl-v7-r5-native-archive.md)
-- [SOXL V7 R6: Twelve Data single-source development study](soxl-v7-r6-twelve-single-source.md)
-- [Research Strategy Candidate Registry v1](strategy-candidate-registry.md)
-- [TECL / XLK Optimization Research](tecl-xlk-optimization-research.md)
-- [TQQQ Free OHLCV Dual-Source Calibration Boundary](tqqq-free-ohlcv-assurance-calibration.md)
-- [TQQQ Free OHLCV Data Source Calibration Watch](tqqq-free-ohlcv-assurance-watch.md)
-- [TQQQ P2 v5 Daily Research Contract](tqqq-p2-v5-daily-research.md)
-- [TQQQ P2 v6 Plugin Observe Contract (design-only)](tqqq-p2-v6-plugin-observe-design.md)
-- [TQQQ P3 strategy-performance contract](tqqq-p3-strategy-performance-contract.md)
-- [TQQQ / SOXL Optimization Research](tqqq-soxl-optimization-research.md)
-- [TQQQ Validation and Shadow Policy](tqqq-validation-and-shadow-policy.md)
-- [Twelve Data Free Daily Shadow Source](twelve-data-shadow-source.md)
-- [US Equity Strategy Candidate Research Gate](us-equity-strategy-candidate-research.md)
+- [TQQQ strict replay](research/tqqq-strict-replay.md) defines the comparison for the mandate-gated manual workflow.
+- [Cost comparison](research/small-account-cost-comparison.md) fixes the cost model used by strict replay. Its original standalone workflow is retired.
+- [TQQQ volatility rule](tqqq-soxl-optimization-research.md) documents the rule cited by both frozen candidate configurations.

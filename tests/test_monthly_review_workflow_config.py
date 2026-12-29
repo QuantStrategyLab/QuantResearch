@@ -4,7 +4,6 @@ from pathlib import Path
 
 
 MONTHLY_REVIEW = Path(".github/workflows/monthly_review.yml")
-CODEX_FEEDBACK = Path(".github/workflows/codex_pr_feedback.yml")
 PUBLISH_SNAPSHOT_ARTIFACTS = Path(".github/workflows/publish-snapshot-artifacts.yml")
 UPDATE_SOURCE_INPUT_DATA = Path(".github/workflows/update-source-input-data.yml")
 
@@ -30,33 +29,6 @@ def test_monthly_review_workflow_is_report_only_and_creates_issue() -> None:
     assert "actions/create-github-app-token" not in workflow
     assert "actions/workflows/codex_audit.yml/dispatches" not in workflow
 
-
-def test_retired_aiaudit_workflows_are_removed() -> None:
-    assert not Path(".github/workflows/codex_pr_feedback.yml").exists()
-    assert not Path(".github/workflows/auto_merge_codex_pr.yml").exists()
-    assert not Path(".github/workflows/ai_review.yml").exists()
-
-def test_retired_codex_bootstrap_paths_are_removed() -> None:
-    for path in (
-        ".github/codex_auto_merge_policy.json",
-        "scripts/evaluate_codex_pr_merge.py",
-        "scripts/gate_codex_app_review.py",
-        "scripts/post_codex_auto_merge_decision_comment.py",
-        "scripts/post_codex_auto_merge_preflight_comment.py",
-        "scripts/sync_codex_auto_merge_labels.py",
-        "scripts/static_pr_guard.py",
-        "scripts/check_codex_auto_merge_readiness.py",
-        "scripts/plan_codex_auto_merge_enablement.py",
-        "tests/test_check_codex_auto_merge_readiness.py",
-        "tests/test_plan_codex_auto_merge_enablement.py",
-        "tests/test_evaluate_codex_pr_merge.py",
-        "tests/test_gate_codex_app_review.py",
-        "tests/test_post_codex_auto_merge_decision_comment.py",
-        "tests/test_post_codex_auto_merge_preflight_comment.py",
-        "tests/test_sync_codex_auto_merge_labels.py",
-        "tests/test_run_codex_pr_review.py",
-    ):
-        assert not Path(path).exists()
 
 def test_automated_snapshot_publish_runs_after_source_input_refresh() -> None:
     workflow = PUBLISH_SNAPSHOT_ARTIFACTS.read_text(encoding="utf-8")

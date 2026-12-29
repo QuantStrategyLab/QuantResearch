@@ -17,7 +17,7 @@ def test_workflow_is_manual_main_only_with_one_sanitized_artifact():
     assert "MODE: ${{ inputs.mode }}" in workflow
     assert re.findall(r"run: (.+)", workflow) == ['python scripts/run_intraday_study.py --mode "$MODE"']
     actions = re.findall(r"uses: (.+?@\w+)", workflow)
-    assert actions == re.findall(r"uses: (.+?@\w+)", (workflows / "alpaca-sip-access-diagnostic.yml").read_text())
+    assert actions == re.findall(r"uses: (.+?@\w+)", (workflows / "monthly-records.yml").read_text())
     assert len(actions) == 3 and all(re.fullmatch(r"actions/[a-z-]+@[a-f0-9]{40}", a) for a in actions)
     assert "if: always()\n        uses: actions/upload-artifact@" in workflow
     assert re.findall(r"path: (.+)", workflow) == ["intraday-summary.json"]

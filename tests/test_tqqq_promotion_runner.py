@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 import statistics
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date
 
 import pytest
@@ -31,9 +31,6 @@ from us_equity_snapshot_pipelines.lifecycle.tqqq_promotion_runner import (
     build_tqqq_switching_characterization_contract,
 )
 
-from us_equity_snapshot_pipelines.lifecycle.tqqq_promotion_evidence import (
-    _canonical as canonical_evidence_bytes,
-)
 
 
 def _plan() -> TqqqPromotionPlan:
@@ -355,7 +352,7 @@ def test_relative_metrics_sortino_uses_full_sample_zero_target_rms(
     )
 
     metrics = _relative_metrics(replay)
-    wire = json.loads(canonical_evidence_bytes(metrics))
+    wire = json.loads(json.dumps(asdict(metrics), allow_nan=False))
 
     # No downside retains a finite-zero sentinel, not an estimated positive score.
     expected_sortino = expected_sortino_multiple * math.sqrt(252.0)
@@ -393,69 +390,9 @@ def test_relative_metrics_records_benchmark_return_correlation_not_prediction_ic
     )
 
     metrics = _relative_metrics(replay)
-    wire = json.loads(canonical_evidence_bytes(metrics))
+    wire = json.loads(json.dumps(asdict(metrics), allow_nan=False))
 
     assert metrics.benchmark_return_correlation == pytest.approx(1.0)
     assert wire["benchmark_return_correlation"] == pytest.approx(1.0)
     assert not hasattr(metrics, "information_coefficient")
     assert "information_coefficient" not in wire
-
-
-def test_tqqq_evidence_producer_declares_prediction_ic_not_applicable() -> None:
-    from pathlib import Path
-
-    from us_equity_snapshot_pipelines.lifecycle import tqqq_promotion_evidence as evidence
-
-    assert evidence._TQQQ_INFORMATION_COEFFICIENT_NOT_APPLICABLE == {
-        "status": "not_applicable",
-        "reason_code": "no_prediction_target",
-        "reason": (
-            "This TQQQ allocation producer defines target weights, "
-            "not predictive scores and future labels."
-        ),
-    }
-    source = Path(evidence.__file__).read_text(encoding="utf-8")
-    assert "strategy_evidence_package.v3" in source
-    assert "tqqq_information_coefficient.v2" in source
-    assert "strategy-evidence-package.v3.json" in source
-    assert "EVIDENCE_V3_COMPLETE" in source
-    assert "strategy-evidence-package.v2.json" not in source
-    assert "tqqq_information_coefficient.v1" not in source
-
-
-def test_tqqq_v3_paths_use_evidence_dispatcher_not_legacy_v2_validator() -> None:
-    """v3 packages require the SOXL-style dispatcher; legacy v2 API hard-rejects them."""
-    from pathlib import Path
-
-    from quant_platform_kit.strategy_lifecycle.evidence_package_v2 import (
-        validate_evidence_package_v2,
-        validate_strategy_evidence_payload,
-    )
-    from us_equity_snapshot_pipelines.lifecycle import (
-        tqqq_acquisition_orchestration as orchestration,
-        tqqq_p3_strategy_performance as performance,
-        tqqq_promotion_evidence as evidence,
-    )
-
-    legacy_issues = validate_evidence_package_v2(
-        {"schema_version": "strategy_evidence_package.v3"}
-    )
-    assert any(
-        issue == "schema_version must equal strategy_evidence_package.v2"
-        for issue in legacy_issues
-    )
-    dispatcher_issues = validate_strategy_evidence_payload(
-        {"schema_version": "strategy_evidence_package.v3"}
-    )
-    assert dispatcher_issues  # Routing v3 must not accept an incomplete package.
-    assert "schema_version must equal strategy_evidence_package.v2" not in dispatcher_issues
-    assert "schema_version is unsupported" not in dispatcher_issues
-
-    legacy_payload = {"schema_version": "strategy_evidence_package.v2"}
-    assert validate_strategy_evidence_payload(legacy_payload) == list(validate_evidence_package_v2(legacy_payload))
-
-    for module in (evidence, orchestration, performance):
-        assert getattr(module, "validate_strategy_evidence_payload", None) is validate_strategy_evidence_payload
-        source = Path(module.__file__).read_text(encoding="utf-8")
-        assert "validate_strategy_evidence_payload" in source
-        assert "validate_evidence_package_v2" not in source

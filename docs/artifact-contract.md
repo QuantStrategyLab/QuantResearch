@@ -1,46 +1,43 @@
-# US equity snapshot artifact contract
+# Snapshot artifacts
 
-The upstream pipeline publishes strategy artifacts; broker platforms only consume them.
+The [profile registry](../src/us_equity_snapshot_pipelines/contracts.py) defines
+file names and contract versions. The scheduled profiles are
+`global_etf_rotation` and `russell_top50_leader_rotation`.
+The package also registers `new_r1000_residual_strength_20` for local builds.
 
-## Standard files
+## Files
 
-For each profile, the standard local output directory contains:
+For a profile named `<profile>`, the publisher expects four files in one directory.
 
-- `<profile>_feature_snapshot_latest.csv`
-- `<profile>_feature_snapshot_latest.csv.manifest.json`
-- `<profile>_ranking_latest.csv`
-- `release_status_summary.json`
+- `<profile>_feature_snapshot_latest.csv` contains the feature rows.
+- `<profile>_feature_snapshot_latest.csv.manifest.json` identifies the snapshot and its source.
+- `<profile>_ranking_latest.csv` contains the ranking.
+- `release_status_summary.json` records the release checks.
 
-## Manifest fields
+Both scheduled profiles require a manifest at runtime. Their contract version
+is `<profile>.feature_snapshot.v1`.
 
-Required baseline fields:
+## Validation
 
-- `manifest_type = feature_snapshot`
-- `contract_version`
-- `strategy_profile`
-- `config_name`
-- `config_path`
-- `config_sha256`
-- `snapshot_path`
-- `snapshot_sha256`
-- `snapshot_as_of`
-- `row_count`
-- `generated_at`
-- `source_project = UsEquitySnapshotPipelines`
+The [publisher](../src/us_equity_snapshot_pipelines/publish.py) checks the
+snapshot against the manifest's `row_count`, `snapshot_sha256` and
+`snapshot_as_of`. It requires at least one row by default. If supplied,
+`price_as_of` must cover the snapshot date. When the source used a fallback,
+the default maximum `source_input_fallback_streak` is one.
 
-## Current runtime path discipline
+The [health check](../scripts/check_snapshot_artifact_health.py) reads only
+the manifest. It requires `manifest_type`, `contract_version`, `strategy_profile`,
+`snapshot_as_of`, `snapshot_sha256` and a positive `row_count`. It checks
+month lag and any price date. It cannot verify file contents or historical
+point-in-time availability.
 
-Current runtime-facing US equity snapshot artifacts are published under profile-specific `us_equity` prefixes:
+## Publication
 
-```text
-gs://<bucket>/strategy-artifacts/us_equity/russell_top50_leader_rotation_staging/
-gs://<bucket>/strategy-artifacts/us_equity/global_etf_rotation/
-```
+`useq publish-snapshot-artifacts` prints a plan by default. Execution requires
+`--execute` and one of these modes.
 
-Global ETF uses contract version `global_etf_rotation.feature_snapshot.v1` and
-the standard `global_etf_rotation` snapshot, manifest and ranking filenames.
-Both current profiles are included in the scheduled artifact health matrix.
-Publication and health checks do not establish broker execution or research
-promotion.
-
-`russell_1000_multi_factor_defensive` is retired from the runtime artifact contract. `tech_communication_pullback_enhancement` remains archived research-only and is no longer exposed by scheduled publish, artifact health, or runtime switching workflows.
+- With `--candidate-prefix`, the publisher copies the files to the candidate
+  location first and then to the profile prefix. The workflow uses this mode.
+- With `--generation-id` and `--expected-pointer-generation`, the publisher
+  creates immutable files under `generations/<id>/` and conditionally updates
+  `current_generation.json`. A generation mismatch prevents the pointer update.
