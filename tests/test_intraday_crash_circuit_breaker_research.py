@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.intraday_crash_circuit_breaker_research import (
+from quant_research.intraday_crash_circuit_breaker_research import (
     _align_hourly_close_to_daily_prices,
     apply_crash_circuit_breaker,
 )
-from us_equity_snapshot_pipelines.intraday_scheme_research import (
+from quant_research.intraday_scheme_research import (
     HourlyOverlayRule,
     apply_execution_timing_overlay,
     apply_hourly_overlay,

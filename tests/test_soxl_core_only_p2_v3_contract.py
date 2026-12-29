@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from us_equity_snapshot_pipelines.lifecycle.soxl_core_only_p2_v3_contract import (
+from quant_research.lifecycle.soxl_core_only_p2_v3_contract import (
     CANDIDATE_ID,
     CONFIG_SHA256,
     INPUT_CONTRACT_ID,

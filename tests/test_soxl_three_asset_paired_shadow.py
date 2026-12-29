@@ -10,7 +10,7 @@ SRC = Path(__file__).parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from us_equity_snapshot_pipelines.lifecycle.soxl_three_asset_paired_shadow import (  # noqa: E402
+from quant_research.lifecycle.soxl_three_asset_paired_shadow import (  # noqa: E402
     SoxlThreeAssetPairedShadowError,
     advance_paired_shadow_session,
     input_snapshot_sha256,

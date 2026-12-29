@@ -10,7 +10,7 @@ import sys
 import pandas as pd
 
 from scripts.run_monthly_report_bundle import build_bundle, render_ai_review_input, render_job_summary
-from us_equity_snapshot_pipelines.contracts import get_profile_contract, list_scheduled_profile_contracts
+from quant_research.contracts import get_profile_contract, list_scheduled_profile_contracts
 
 
 def _write_json(path: Path, payload: dict[str, object]) -> None:
@@ -35,7 +35,7 @@ def _write_profile_artifacts(
             _write_json(
                 path,
                 {
-                    "source_project": "UsEquitySnapshotPipelines",
+                    "source_project": "QuantResearch",
                     "strategy_profile": profile,
                     "release_status": "ready",
                     "snapshot_as_of": snapshot_as_of,

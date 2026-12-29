@@ -1,5 +1,5 @@
 [qsl]
-repo = "UsEquitySnapshotPipelines"
+repo = "QuantResearch"
 tier = "pipeline"
 upgrade_ring = "ring_c"
 allow_legacy = false

@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 from quant_platform_kit.data.research_input import validate_research_input_manifest
 
-from us_equity_snapshot_pipelines.lifecycle import tqqq_core_only_p1_binding as binding
+from quant_research.lifecycle import tqqq_core_only_p1_binding as binding
 
 
 def _producer() -> dict[str, str]:
     return {
-        "repository": "QuantStrategyLab/UsEquitySnapshotPipelines",
+        "repository": "QuantStrategyLab/QuantResearch",
         "commit_sha": "a" * 40,
         "tree_sha": "b" * 40,
         "tool": "tqqq_core_only_p1_alpaca_sip_acquisition",

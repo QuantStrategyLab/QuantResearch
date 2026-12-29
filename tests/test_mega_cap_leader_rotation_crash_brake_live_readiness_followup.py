@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_live_readiness_followup import (
+from quant_research.mega_cap_leader_rotation_crash_brake_live_readiness_followup import (
     evaluate_crash_brake_live_readiness,
     main,
 )

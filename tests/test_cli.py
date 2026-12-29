@@ -9,14 +9,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from us_equity_snapshot_pipelines import cli
+from quant_research import cli
 
 
 def test_cli_help_lists_subcommands(capsys: pytest.CaptureFixture[str]) -> None:
     rc = cli.main(["--help"])
     assert rc == 0
     out = capsys.readouterr().out
-    assert "Unified CLI for UsEquitySnapshotPipelines." in out
+    assert "Unified CLI for QuantResearch." in out
     assert "publish-snapshot-artifacts" in out
     assert "backtest-global-etf-offensive-rotation" in out
 
@@ -66,7 +66,7 @@ def test_cli_commands_match_pyproject_scripts() -> None:
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     scripts = data["project"]["scripts"]
 
-    assert scripts["useq"] == "us_equity_snapshot_pipelines.cli:main"
+    assert scripts["useq"] == "quant_research.cli:main"
     expected_from_scripts = {
         name.removeprefix("useq-"): target.split(":", 1)[0]
         for name, target in scripts.items()

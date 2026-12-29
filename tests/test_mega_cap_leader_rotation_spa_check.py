@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_spa_check import build_spa_diagnostics, main
+from quant_research.mega_cap_leader_rotation_spa_check import build_spa_diagnostics, main
 
 
 def _daily_returns() -> pd.DataFrame:

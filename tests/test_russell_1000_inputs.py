@@ -4,7 +4,7 @@ import json
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.russell_1000_history import (
+from quant_research.russell_1000_history import (
     download_blackrock_product_data_holdings_snapshot_for_date,
     parse_blackrock_product_data_holdings_snapshot,
     parse_companies_marketcap_iwb_holdings_html,
@@ -12,8 +12,8 @@ from us_equity_snapshot_pipelines.russell_1000_history import (
     resolve_ishares_holdings_snapshot,
     resolve_iwb_holdings_snapshot,
 )
-from us_equity_snapshot_pipelines import russell_1000_history, russell_1000_inputs
-from us_equity_snapshot_pipelines.russell_1000_inputs import (
+from quant_research import russell_1000_history, russell_1000_inputs
+from quant_research.russell_1000_inputs import (
     collect_download_symbols,
     incremental_start_date,
     load_symbol_alias_table,

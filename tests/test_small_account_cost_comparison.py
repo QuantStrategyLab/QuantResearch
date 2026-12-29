@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from us_equity_snapshot_pipelines.research import small_account_cost_comparison as study
+from quant_research.research import small_account_cost_comparison as study
 
 
 def _prices(seed=7, days=3400):

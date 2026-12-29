@@ -4,15 +4,15 @@ import hashlib
 
 import pytest
 
-from us_equity_snapshot_pipelines.lifecycle import soxl_core_only_p1_binding as binding
-from us_equity_snapshot_pipelines.lifecycle.soxl_core_only_p2_v3_contract import P2_V3_CONTRACT
+from quant_research.lifecycle import soxl_core_only_p1_binding as binding
+from quant_research.lifecycle.soxl_core_only_p2_v3_contract import P2_V3_CONTRACT
 
 _CUTOFF = "2026-08-18"
 
 
 def _producer() -> dict[str, str]:
     return {
-        "repository": "QuantStrategyLab/UsEquitySnapshotPipelines",
+        "repository": "QuantStrategyLab/QuantResearch",
         "commit_sha": "a" * 40,
         "tree_sha": "b" * 40,
         "tool": "soxl_core_only_p1_contract_test",

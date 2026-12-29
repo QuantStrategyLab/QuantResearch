@@ -37,7 +37,7 @@ jobs:
           from pathlib import Path
 
           source_root = Path(os.environ["SOURCE_ROOT"])
-          module_path = source_root / "src/us_equity_snapshot_pipelines/tqqq_offline_replay_runtime.py"
+          module_path = source_root / "src/quant_research/tqqq_offline_replay_runtime.py"
           spec = importlib.util.spec_from_file_location("tqqq_runtime_smoke", module_path)
           assert spec is not None and spec.loader is not None
           runtime = importlib.util.module_from_spec(spec)
@@ -53,13 +53,13 @@ jobs:
           '
           env -u UV_PYTHON -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT="$target/.venv" \
             uv sync --project "$GITHUB_WORKSPACE" --locked --python "$TARGET_PYTHON" \
-              --no-editable --reinstall-package us-equity-snapshot-pipelines
+              --no-editable --reinstall-package quant-research
           "$target/.venv/bin/python" -I -c '
           import importlib.util
           from importlib.metadata import distribution
-          from us_equity_snapshot_pipelines.lifecycle import tqqq_promotion_runner
+          from quant_research.lifecycle import tqqq_promotion_runner
 
-          assert distribution("us-equity-snapshot-pipelines").version
+          assert distribution("quant-research").version
           assert importlib.util.find_spec("ai_gateway_client") is None
           assert tqqq_promotion_runner._PROFILE == "tqqq_core_only_p2_v1"
           assert tqqq_promotion_runner._COST_SCENARIOS_BPS == (5, 10, 25)

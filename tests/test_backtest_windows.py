@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.backtest_windows import build_benchmark_returns, build_window_summary
+from quant_research.backtest_windows import build_benchmark_returns, build_window_summary
 
 
 def test_build_window_summary_includes_short_and_regime_windows() -> None:

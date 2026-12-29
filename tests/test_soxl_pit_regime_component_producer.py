@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-import us_equity_snapshot_pipelines.lifecycle.soxl_pit_regime_component_producer as producer
+import quant_research.lifecycle.soxl_pit_regime_component_producer as producer
 from test_soxl_pit_input_packager import _raw_sessions, _source_contract
-from us_equity_snapshot_pipelines.lifecycle.soxl_pit_input_packager import FROZEN_XNYS_SESSIONS
-from us_equity_snapshot_pipelines.lifecycle.soxl_pit_regime_component_producer import (
+from quant_research.lifecycle.soxl_pit_input_packager import FROZEN_XNYS_SESSIONS
+from quant_research.lifecycle.soxl_pit_regime_component_producer import (
     ALL_LOGICAL_INPUTS,
     CANDIDATE_ID,
     UNAVAILABLE_COMPONENTS,

@@ -15,29 +15,29 @@ from quant_platform_kit.data.research_input import research_input_manifest_sha25
 from quant_platform_kit.risk.contracts import RiskAction
 from quant_platform_kit.common.strategy_contracts import PositionTarget, StrategyDecision
 
-from us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner import (
+from quant_research.lifecycle.soxl_promotion_runner import (
     SOXL_PROMOTION_ASSETS,
     SoxlPromotionContractError,
     SoxlPromotionRunner,
     canonical_json_bytes,
     run_soxl_promotion_research,
 )
-from us_equity_snapshot_pipelines.lifecycle.soxl_pit_input_packager import (
+from quant_research.lifecycle.soxl_pit_input_packager import (
     FIRST_ELIGIBLE_SESSION,
     INPUT_CONTRACT_ID,
 )
-from us_equity_snapshot_pipelines.lifecycle.soxl_pit_regime_component_producer import (
+from quant_research.lifecycle.soxl_pit_regime_component_producer import (
     CANDIDATE_ID,
     CORE_ONLY_CONFIG_SHA256,
     MARKET_REGIME_SCHEMA,
     SOURCE_CONTRACT_SCHEMA,
     UNAVAILABLE_COMPONENTS,
 )
-import us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner as runner_module
+import quant_research.lifecycle.soxl_promotion_runner as runner_module
 
 
-QPK_REVISION = "5c916917626707c4ee798c6b45a5d43609019816"
-UES_REVISION = "33d8c09a9aa517cde94f36d2f67e526c340ea6e9"
+QPK_REVISION = "115da9ff6f3d95fd7eca890408119ed0a3ad9b03"
+UES_REVISION = "67ff52e6886a3a08260499212c1c2b38aab3e6e8"
 RUNNER_REVISION = "c" * 40
 NOW = datetime(2026, 8, 5, 12, 0, tzinfo=timezone.utc)
 VARIANTS = ("explicit_qqq_fallback", "cash_origin")
@@ -245,7 +245,7 @@ def _session_index(sessions: list[dict[str, object]], session_date: str) -> int:
 
 
 def _frozen_strategy_config() -> dict[str, object]:
-    from us_equity_strategies.manifests import soxl_soxx_trend_income_manifest
+    from quant_strategies.manifests import soxl_soxx_trend_income_manifest
 
     return json.loads(canonical_json_bytes(soxl_soxx_trend_income_manifest.default_config))
 
@@ -557,11 +557,11 @@ def test_indicator_and_candidate_decision_use_point_in_time_inputs_once(
         )
     )
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.build_semiconductor_rotation_indicators_from_history",
+        "quant_research.lifecycle.soxl_promotion_runner.build_semiconductor_rotation_indicators_from_history",
         indicator_builder,
     )
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.evaluate_soxl_soxx_trend_income_promotion_research",
+        "quant_research.lifecycle.soxl_promotion_runner.evaluate_soxl_soxx_trend_income_promotion_research",
         evaluator,
     )
     target = runner._evaluate_close(index, state)
@@ -651,7 +651,7 @@ def test_qqq_gap_stop_precedes_pending_order_and_blocks_same_session_reentry(mon
     state.pending_target = {"QQQ": 0.15, "BOXX": 0.35}
     gate = Mock(side_effect=lambda decision, *args, **kwargs: _approve(decision))
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.assess_with_evidence",
+        "quant_research.lifecycle.soxl_promotion_runner.assess_with_evidence",
         gate,
     )
     index = _session_index(input_payload["sessions"], "2023-03-02")
@@ -699,7 +699,7 @@ def test_new_open_lot_obeys_same_session_stop_and_cash_conservation(
     state.pending_target = {"SOXL": 0.10}
     gate = Mock(side_effect=lambda decision, *args, **kwargs: _approve(decision))
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.assess_with_evidence",
+        "quant_research.lifecycle.soxl_promotion_runner.assess_with_evidence",
         gate,
     )
     index = _session_index(input_payload["sessions"], "2024-11-29")
@@ -846,11 +846,11 @@ def test_qqq_to_qqqi_transition_executes_next_open_with_full_half_l1_cost(monkey
         )
     )
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.build_semiconductor_rotation_indicators_from_history",
+        "quant_research.lifecycle.soxl_promotion_runner.build_semiconductor_rotation_indicators_from_history",
         lambda **kwargs: {"SOXL": {}, "SOXX": {}},
     )
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.evaluate_soxl_soxx_trend_income_promotion_research",
+        "quant_research.lifecycle.soxl_promotion_runner.evaluate_soxl_soxx_trend_income_promotion_research",
         evaluator,
     )
 
@@ -881,11 +881,11 @@ def test_external_evaluation_exception_is_redacted_and_fails_closed(monkeypatch)
     state = runner._initial_state()
     state.normalized = True
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.build_semiconductor_rotation_indicators_from_history",
+        "quant_research.lifecycle.soxl_promotion_runner.build_semiconductor_rotation_indicators_from_history",
         lambda **kwargs: {"SOXL": {}, "SOXX": {}},
     )
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.evaluate_soxl_soxx_trend_income_promotion_research",
+        "quant_research.lifecycle.soxl_promotion_runner.evaluate_soxl_soxx_trend_income_promotion_research",
         Mock(side_effect=RuntimeError("private provider detail")),
     )
 
@@ -908,7 +908,7 @@ def test_half_l1_cost_and_continuous_state_are_recorded(monkeypatch) -> None:
     state.lots = {symbol: [] for symbol in SOXL_PROMOTION_ASSETS}
     state.pending_target = {"BOXX": 0.50}
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.assess_with_evidence",
+        "quant_research.lifecycle.soxl_promotion_runner.assess_with_evidence",
         lambda decision, *args, **kwargs: _approve(decision),
     )
 
@@ -934,7 +934,7 @@ def test_breakers_are_persistent_and_fail_closed(monkeypatch) -> None:
     state.last_equity = 89_000.0
     gate = Mock(side_effect=lambda decision, *args, **kwargs: _approve(decision))
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.assess_with_evidence",
+        "quant_research.lifecycle.soxl_promotion_runner.assess_with_evidence",
         gate,
     )
 
@@ -1000,7 +1000,7 @@ def test_window_sortino_uses_full_sample_zero_target_rms_without_changing_sharpe
 def test_producer_uses_qpk_orchestrator_and_writes_truthful_25bp_artifact(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from us_equity_snapshot_pipelines.lifecycle import soxl_acquisition_orchestration as orchestration
+    from quant_research.lifecycle import soxl_acquisition_orchestration as orchestration
     from test_soxl_acquisition_orchestration import _authority
 
     input_payload, config = _payloads()
@@ -1014,7 +1014,7 @@ def test_producer_uses_qpk_orchestrator_and_writes_truthful_25bp_artifact(
         orchestration._installed_vcs_revision("quant-platform-kit")
     )
     assert generated_config["strategy_revision"] == config["strategy_revision"] == (
-        orchestration._installed_vcs_revision("us-equity-strategies")
+        orchestration._installed_vcs_revision("quant-strategies")
     )
     replay = Mock()
 
@@ -1173,7 +1173,7 @@ def test_producer_does_not_persist_pass_when_evidence_validation_fails(
         lambda _runner, start, end, cost: _synthetic_window(start, end, cost),
     )
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner.validate_strategy_evidence_payload",
+        "quant_research.lifecycle.soxl_promotion_runner.validate_strategy_evidence_payload",
         lambda *_args, **_kwargs: ("invalid evidence",),
     )
 
@@ -1198,7 +1198,7 @@ def _synthetic_window(
     promotion_passes: bool = True,
 ):
     from quant_platform_kit.strategy_lifecycle.contracts import BacktestResult
-    from us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner import WindowEvidence
+    from quant_research.lifecycle.soxl_promotion_runner import WindowEvidence
 
     total_return = (
         0.20 if total_cost_bps == 25.0 else 0.30 - total_cost_bps / 1_000.0

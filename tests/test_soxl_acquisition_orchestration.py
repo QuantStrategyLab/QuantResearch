@@ -15,14 +15,14 @@ from quant_platform_kit.ibkr.market_data import (
     StrictAdjustedHistoryProvenance,
 )
 
-import us_equity_snapshot_pipelines.lifecycle.soxl_acquisition_orchestration as orchestration
-from us_equity_snapshot_pipelines.lifecycle.soxl_acquisition_orchestration import (
+import quant_research.lifecycle.soxl_acquisition_orchestration as orchestration
+from quant_research.lifecycle.soxl_acquisition_orchestration import (
     SoxlOrchestrationAuthority,
     SoxlOrchestrationError,
     orchestrate_existing_soxl_snapshot,
     orchestrate_soxl_promotion,
 )
-from us_equity_snapshot_pipelines.lifecycle.soxl_pit_input_packager import (
+from quant_research.lifecycle.soxl_pit_input_packager import (
     FIRST_ELIGIBLE_SESSION,
     FROZEN_XNYS_SESSIONS,
     SOXL_PROMOTION_ASSETS,
@@ -152,7 +152,7 @@ def _allow_pinned_dependency_provenance(monkeypatch: pytest.MonkeyPatch) -> None
         "_installed_vcs_revision",
         lambda distribution_name: {
             "quant-platform-kit": orchestration.QPK_REVISION,
-            "us-equity-strategies": orchestration.promotion_runner._UES_REVISION,
+            "quant-strategies": orchestration.promotion_runner._UES_REVISION,
         }[distribution_name],
     )
 

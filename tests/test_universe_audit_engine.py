@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.universe_audit_contracts import (
+from quant_research.universe_audit_contracts import (
     ELIGIBLE_FOR_RESEARCH_RANKING,
     OBSERVE_UNTIL_SEASONED,
     ScoreTermSpec,
@@ -10,7 +10,7 @@ from us_equity_snapshot_pipelines.universe_audit_contracts import (
     SelectionRuleSpec,
     SymbolSpec,
 )
-from us_equity_snapshot_pipelines.universe_audit_engine import run_universe_audit
+from quant_research.universe_audit_engine import run_universe_audit
 
 
 def _prices() -> pd.DataFrame:

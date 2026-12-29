@@ -5,9 +5,9 @@ from dataclasses import replace
 import pandas as pd
 import pytest
 
-from us_equity_snapshot_pipelines import intraday_crash_circuit_breaker_research as intraday
-from us_equity_snapshot_pipelines.pipelines import soxl_soxx_trend_income_backtest as backtest
-from us_equity_snapshot_pipelines.pipelines.soxl_soxx_trend_income_backtest import build_indicator_history, run_backtest
+from quant_research import intraday_crash_circuit_breaker_research as intraday
+from quant_research.pipelines import soxl_soxx_trend_income_backtest as backtest
+from quant_research.pipelines.soxl_soxx_trend_income_backtest import build_indicator_history, run_backtest
 
 
 def _accounting_prices(soxl=(100.0, 100.0, 100.0), boxx=(100.0, 100.0, 100.0)) -> pd.DataFrame:

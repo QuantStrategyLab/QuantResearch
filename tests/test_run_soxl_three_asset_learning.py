@@ -581,13 +581,13 @@ def _development_summary() -> dict[str, object]:
             "run_id": "34376283866",
         },
         "numeric_source_identity": {
-            "repository": "QuantStrategyLab/UsEquityStrategies",
+            "repository": "QuantStrategyLab/QuantStrategies",
             "revision": "7756fe32585e85cf1d09a163203a02e3eee39fe1",
             "quant_platform_kit_revision": "3acab1923a97b805b077c85c6c19657be0143bac",
             "uv_lock_sha256": "6c12df9b3412681829295f15de7e2ce7fc5b708d1de815f72d654fc16b7848e6",
         },
         "consumer_source": {
-            "repository": "QuantStrategyLab/UsEquitySnapshotPipelines",
+            "repository": "QuantStrategyLab/QuantResearch",
             "revision": "b03ecbe4e0a7a0de22f298499f867a7039e4b60a",
         },
         "numeric_summary": rows,

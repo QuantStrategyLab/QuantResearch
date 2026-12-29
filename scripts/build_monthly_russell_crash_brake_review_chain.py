@@ -12,13 +12,13 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_live_decay_followup import main as live_decay_main  # noqa: E402
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_live_readiness_followup import main as live_readiness_main  # noqa: E402
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_liquidity_followup import main as liquidity_main  # noqa: E402
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_overfit_followup import main as overfit_main  # noqa: E402
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_promotion_review import main as promotion_review_main  # noqa: E402
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_shadow_review import main as shadow_review_main  # noqa: E402
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_stress_followup import main as stress_main  # noqa: E402
+from quant_research.mega_cap_leader_rotation_crash_brake_live_decay_followup import main as live_decay_main  # noqa: E402
+from quant_research.mega_cap_leader_rotation_crash_brake_live_readiness_followup import main as live_readiness_main  # noqa: E402
+from quant_research.mega_cap_leader_rotation_crash_brake_liquidity_followup import main as liquidity_main  # noqa: E402
+from quant_research.mega_cap_leader_rotation_crash_brake_overfit_followup import main as overfit_main  # noqa: E402
+from quant_research.mega_cap_leader_rotation_crash_brake_promotion_review import main as promotion_review_main  # noqa: E402
+from quant_research.mega_cap_leader_rotation_crash_brake_shadow_review import main as shadow_review_main  # noqa: E402
+from quant_research.mega_cap_leader_rotation_crash_brake_stress_followup import main as stress_main  # noqa: E402
 
 DEFAULT_ARTIFACT_ROOT = PROJECT_ROOT / "data" / "output"
 

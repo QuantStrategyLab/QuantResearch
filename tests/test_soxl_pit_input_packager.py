@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from quant_platform_kit.risk.contracts import CandidateRiskIdentity
 
-import us_equity_snapshot_pipelines.lifecycle.soxl_acquisition_orchestration as acquisition_orchestration
-import us_equity_snapshot_pipelines.lifecycle.soxl_pit_regime_component_producer as regime_producer
-import us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner as promotion_runner
-from us_equity_snapshot_pipelines.lifecycle.soxl_pit_input_packager import (
+import quant_research.lifecycle.soxl_acquisition_orchestration as acquisition_orchestration
+import quant_research.lifecycle.soxl_pit_regime_component_producer as regime_producer
+import quant_research.lifecycle.soxl_promotion_runner as promotion_runner
+from quant_research.lifecycle.soxl_pit_input_packager import (
     CANDIDATE_ID,
     CORE_ONLY_CONFIG_SHA256,
     FIRST_ELIGIBLE_SESSION,
@@ -25,13 +25,13 @@ from us_equity_snapshot_pipelines.lifecycle.soxl_pit_input_packager import (
     prepare_soxl_pit_input,
     publish_soxl_pit_input,
 )
-from us_equity_snapshot_pipelines.lifecycle.soxl_pit_regime_component_producer import (
+from quant_research.lifecycle.soxl_pit_regime_component_producer import (
     ALL_LOGICAL_INPUTS,
     SOURCE_CONTRACT_SCHEMA,
     UNAVAILABLE_COMPONENTS,
     runtime_producer_source_identity,
 )
-from us_equity_snapshot_pipelines.lifecycle.soxl_promotion_runner import SoxlPromotionRunner
+from quant_research.lifecycle.soxl_promotion_runner import SoxlPromotionRunner
 
 
 RUNNER_REVISION = "c" * 40
@@ -477,7 +477,7 @@ def test_identity_binding_and_publication_fail_closed(tmp_path: Path) -> None:
 
 
 def test_packager_has_no_provider_cloud_broker_or_runtime_surface(monkeypatch) -> None:
-    import us_equity_snapshot_pipelines.lifecycle.soxl_pit_input_packager as module
+    import quant_research.lifecycle.soxl_pit_input_packager as module
 
     tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
     imported_roots = {

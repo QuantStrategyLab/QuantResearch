@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 import pandas as pd
 
-from us_equity_snapshot_pipelines import global_etf_offensive_rotation_research as research
+from quant_research import global_etf_offensive_rotation_research as research
 
 
 def _price_history() -> pd.DataFrame:

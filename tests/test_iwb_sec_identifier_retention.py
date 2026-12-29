@@ -7,10 +7,10 @@ import socket
 import unittest
 from unittest.mock import patch
 
-from us_equity_snapshot_pipelines import russell_1000_history as adapter
+from quant_research import russell_1000_history as adapter
 
 
-_WORKTREE_MODULE = Path(__file__).resolve().parents[1] / "src/us_equity_snapshot_pipelines/russell_1000_history.py"
+_WORKTREE_MODULE = Path(__file__).resolve().parents[1] / "src/quant_research/russell_1000_history.py"
 assert Path(adapter.__file__).resolve() == _WORKTREE_MODULE.resolve()
 
 

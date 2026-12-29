@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rules for AI assistants and maintainers in `UsEquitySnapshotPipelines`. Reusable PR governance lives in `CodeGovernanceLab/PrGovernance`.
+Rules for AI assistants and maintainers in `QuantResearch`. Reusable PR governance lives in `CodeGovernanceLab/PrGovernance`.
 
 ## What this repository is
 
@@ -15,7 +15,7 @@ inputs live under `config/` and `docs/research/`.
 
 ## Layout
 
-- `src/us_equity_snapshot_pipelines/` — pipeline, artifact and research code.
+- `src/quant_research/` — pipeline, artifact and research code.
 - `scripts/` — publication, review and record entry points.
 - `docs/` — artifact contract, operations and research documentation.
 - `docs/research/` — frozen research baselines and contracts.

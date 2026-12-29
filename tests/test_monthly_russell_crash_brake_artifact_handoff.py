@@ -10,7 +10,7 @@ from scripts.build_monthly_russell_crash_brake_research import main as crash_bra
 from scripts.build_monthly_russell_crash_brake_review_chain import main as crash_brake_review_chain_main
 from scripts.run_monthly_report_bundle import build_bundle
 from scripts.stage_snapshot_source_inputs import main as stage_inputs_main
-from us_equity_snapshot_pipelines.contracts import get_profile_contract
+from quant_research.contracts import get_profile_contract
 
 
 def _sample_prices() -> pd.DataFrame:
@@ -122,7 +122,7 @@ def _write_release_summary(path: Path) -> None:
     path.write_text(
         json.dumps(
             {
-                "source_project": "UsEquitySnapshotPipelines",
+                "source_project": "QuantResearch",
                 "strategy_profile": "russell_top50_leader_rotation",
                 "release_status": "ready",
                 "snapshot_as_of": "2023-05-31",
@@ -184,7 +184,7 @@ def test_monthly_russell_crash_brake_handoff_from_snapshot_artifact(tmp_path: Pa
     (global_etf_dir / "release_status_summary.json").write_text(
         json.dumps(
             {
-                "source_project": "UsEquitySnapshotPipelines",
+                "source_project": "QuantResearch",
                 "strategy_profile": "global_etf_rotation",
                 "release_status": "ready",
                 "snapshot_as_of": "2023-05-31",

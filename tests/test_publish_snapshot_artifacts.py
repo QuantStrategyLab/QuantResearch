@@ -7,9 +7,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from us_equity_snapshot_pipelines.artifacts import sha256_file
-from us_equity_snapshot_pipelines.contracts import get_profile_contract
-from us_equity_snapshot_pipelines.publish import (
+from quant_research.artifacts import sha256_file
+from quant_research.contracts import get_profile_contract
+from quant_research.publish import (
     build_atomic_generation_publish_plan,
     build_candidate_publish_plan,
     build_publish_plan,
@@ -197,7 +197,7 @@ def test_execute_publishes_immutable_generation_before_single_cas_pointer(tmp_pa
             pointer_bytes = Path(source).read_bytes()
         calls.append((command, pointer_bytes))
 
-    monkeypatch.setattr("us_equity_snapshot_pipelines.publish.subprocess.run", fake_run)
+    monkeypatch.setattr("quant_research.publish.subprocess.run", fake_run)
 
     publish_atomic_generation(plan, expected_pointer_generation=7, dry_run=False)
 
@@ -220,7 +220,7 @@ def test_execute_freezes_and_rechecks_artifacts_before_upload(tmp_path, monkeypa
     )
     get_profile_contract(PROFILE).artifact_paths(tmp_path)["ranking"].write_text("rank,symbol\n1,MSFT\n", encoding="utf-8")
     calls: list[list[str]] = []
-    monkeypatch.setattr("us_equity_snapshot_pipelines.publish.subprocess.run", lambda command, *, check: calls.append(command))
+    monkeypatch.setattr("quant_research.publish.subprocess.run", lambda command, *, check: calls.append(command))
 
     with pytest.raises(ValueError, match="changed after validation"):
         publish_atomic_generation(plan, expected_pointer_generation=7, dry_run=False)
@@ -243,7 +243,7 @@ def test_failed_immutable_upload_never_writes_pointer(tmp_path, monkeypatch) -> 
         if len(calls) == 2:
             raise subprocess.CalledProcessError(1, command)
 
-    monkeypatch.setattr("us_equity_snapshot_pipelines.publish.subprocess.run", fail_second_upload)
+    monkeypatch.setattr("quant_research.publish.subprocess.run", fail_second_upload)
 
     with pytest.raises(subprocess.CalledProcessError):
         publish_atomic_generation(plan, expected_pointer_generation=7, dry_run=False)
@@ -265,7 +265,7 @@ def test_pointer_cas_conflict_fails_closed(tmp_path, monkeypatch) -> None:
         if command[4] == plan.pointer_destination:
             raise subprocess.CalledProcessError(1, command)
 
-    monkeypatch.setattr("us_equity_snapshot_pipelines.publish.subprocess.run", fail_pointer_upload)
+    monkeypatch.setattr("quant_research.publish.subprocess.run", fail_pointer_upload)
 
     with pytest.raises(subprocess.CalledProcessError):
         publish_atomic_generation(plan, expected_pointer_generation=7, dry_run=False)
@@ -281,7 +281,7 @@ def test_atomic_generation_dry_run_never_calls_subprocess(tmp_path, monkeypatch,
     )
 
     monkeypatch.setattr(
-        "us_equity_snapshot_pipelines.publish.subprocess.run",
+        "quant_research.publish.subprocess.run",
         lambda *args, **kwargs: pytest.fail("dry-run must not call subprocess"),
     )
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from us_equity_snapshot_pipelines.publish import main
+from quant_research.publish import main
 
 
 if __name__ == "__main__":

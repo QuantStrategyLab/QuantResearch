@@ -18,15 +18,15 @@ def _write_project(root: Path, *, qpk_revision: str = "a" * 40, ues_revision: st
         "\n".join(
             (
                 "[project]",
-                'name = "us-equity-snapshot-pipelines"',
+                'name = "quant-research"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
                 "  \"quant-platform-kit @ "
                 f"{_git_requirement('QuantPlatformKit', qpk_revision)}\",",
                 "  \"quant-strategy-plugins @ "
                 f"{_git_requirement('QuantStrategyPlugins', qsp_revision)}\",",
-                "  \"us-equity-strategies @ "
-                f"{_git_requirement('UsEquityStrategies', ues_revision)}\",",
+                "  \"quant-strategies @ "
+                f"{_git_requirement('QuantStrategies', ues_revision)}\",",
                 "]",
                 "",
             )
@@ -49,9 +49,9 @@ def _write_project(root: Path, *, qpk_revision: str = "a" * 40, ues_revision: st
                 f'"https://github.com/QuantStrategyLab/QuantStrategyPlugins.git?rev={qsp_revision}#{qsp_revision}" }}',
                 "",
                 "[[package]]",
-                'name = "us-equity-strategies"',
+                'name = "quant-strategies"',
                 "source = { git = "
-                f'"https://github.com/QuantStrategyLab/UsEquityStrategies.git?rev={ues_revision}#{ues_revision}" }}',
+                f'"https://github.com/QuantStrategyLab/QuantStrategies.git?rev={ues_revision}#{ues_revision}" }}',
                 "",
             )
         ),
@@ -60,7 +60,7 @@ def _write_project(root: Path, *, qpk_revision: str = "a" * 40, ues_revision: st
 
 
 def test_manifest_derives_identity_from_versioned_source_and_current_lock(monkeypatch, tmp_path: Path) -> None:
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     project = tmp_path / "project"
     _write_project(project)
@@ -88,7 +88,7 @@ def test_manifest_derives_identity_from_versioned_source_and_current_lock(monkey
 def test_manifest_rejects_mutable_or_editable_dependency_identity(
     monkeypatch, tmp_path: Path, dependency: str, message: str
 ) -> None:
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     project = tmp_path / "project"
     _write_project(project)
@@ -106,7 +106,7 @@ def test_manifest_rejects_mutable_or_editable_dependency_identity(
 
 
 def test_manifest_rejects_script_only_or_lock_mismatched_identity(monkeypatch, tmp_path: Path) -> None:
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     script_only = tmp_path / "script-only"
     script_only.mkdir()
@@ -126,7 +126,7 @@ def test_manifest_rejects_script_only_or_lock_mismatched_identity(monkeypatch, t
 def test_offline_builder_rejects_target_inside_source_checkout(
     monkeypatch, tmp_path: Path
 ) -> None:
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     project = tmp_path / "project"
     target = project / "runtime"
@@ -154,7 +154,7 @@ def test_offline_builder_rejects_target_inside_source_checkout(
 def test_offline_builder_uses_manifest_python_not_ci_python_and_preflights_runner_import(
     monkeypatch, tmp_path: Path
 ) -> None:
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     project = tmp_path / "project"
     target = tmp_path / "runtime"
@@ -194,7 +194,7 @@ def test_offline_builder_uses_manifest_python_not_ci_python_and_preflights_runne
         "--offline",
         "--no-editable",
         "--reinstall-package",
-        "us-equity-snapshot-pipelines",
+        "quant-research",
     ]
     assert sync_kwargs["cwd"] == project
     environment = sync_kwargs["env"]
@@ -213,7 +213,7 @@ def test_offline_builder_uses_manifest_python_not_ci_python_and_preflights_runne
     preflight_command, _ = calls[2]
     assert preflight_command[:3] == [str(target / ".venv" / "bin" / "python"), "-I", "-c"]
     assert preflight_command[3] == (
-        "from us_equity_snapshot_pipelines.lifecycle.tqqq_promotion_runner "
+        "from quant_research.lifecycle.tqqq_promotion_runner "
         "import run_tqqq_promotion_research"
     )
     assert "provider" not in preflight_command[3]
@@ -224,7 +224,7 @@ def test_offline_builder_rejects_mismatched_target_interpreter_and_cleans_up(
     monkeypatch, tmp_path: Path
 ) -> None:
     """The CI/builder Python must not stand in for the target runtime Python."""
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     project = tmp_path / "project"
     target = tmp_path / "runtime"
@@ -264,7 +264,7 @@ def test_offline_builder_rejects_mismatched_target_interpreter_and_cleans_up(
 def test_offline_builder_rejects_missing_target_interpreter_and_cleans_up(
     monkeypatch, tmp_path: Path
 ) -> None:
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     project = tmp_path / "project"
     target = tmp_path / "runtime"
@@ -307,7 +307,7 @@ def test_offline_builder_rejects_missing_target_interpreter_and_cleans_up(
 def test_offline_builder_sanitizes_every_offline_sync_failure(
     monkeypatch, tmp_path: Path, raw_stderr: str
 ) -> None:
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     project = tmp_path / "project"
     target = tmp_path / "runtime"
@@ -345,7 +345,7 @@ def test_offline_builder_sanitizes_every_offline_sync_failure(
 
 
 def test_network_enabled_sync_failure_does_not_capture_output(monkeypatch, tmp_path: Path) -> None:
-    from us_equity_snapshot_pipelines import tqqq_offline_replay_runtime as runtime
+    from quant_research import tqqq_offline_replay_runtime as runtime
 
     project = tmp_path / "project"
     target = tmp_path / "runtime"

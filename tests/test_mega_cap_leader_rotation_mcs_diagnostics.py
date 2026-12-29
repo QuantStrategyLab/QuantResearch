@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_mcs_diagnostics import (
+from quant_research.mega_cap_leader_rotation_mcs_diagnostics import (
     build_mcs_style_diagnostics,
     main,
 )

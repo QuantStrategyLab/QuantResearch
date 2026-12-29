@@ -4,8 +4,8 @@ from datetime import date
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.contracts import RUSSELL_TOP50_LEADER_ROTATION_PROFILE
-from us_equity_snapshot_pipelines.monthly_publish_window import (
+from quant_research.contracts import RUSSELL_TOP50_LEADER_ROTATION_PROFILE
+from quant_research.monthly_publish_window import (
     MONTHLY_SNAPSHOT_PROFILES,
     evaluate_monthly_publish_decision,
     resolve_month_end_trading_day,

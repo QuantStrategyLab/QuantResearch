@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.global_etf_rotation_shadow_review import (
+from quant_research.global_etf_rotation_shadow_review import (
     SHADOW_REVIEW_ARTIFACT_SCHEMA_VERSION,
     build_shadow_review_artifacts,
     extract_shadow_review_rows,

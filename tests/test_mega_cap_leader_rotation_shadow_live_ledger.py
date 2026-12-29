@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_shadow_live_ledger import build_shadow_live_ledger, main
+from quant_research.mega_cap_leader_rotation_shadow_live_ledger import build_shadow_live_ledger, main
 
 
 def _trades() -> pd.DataFrame:

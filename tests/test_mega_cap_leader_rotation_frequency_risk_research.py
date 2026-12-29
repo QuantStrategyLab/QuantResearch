@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_frequency_risk_research import (
+from quant_research.mega_cap_leader_rotation_frequency_risk_research import (
     build_rebalance_dates,
     main,
     run_frequency_risk_research,

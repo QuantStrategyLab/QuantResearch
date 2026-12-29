@@ -1,7 +1,7 @@
 """Synthetic exact-N/A identity regression and conservative equity evidence gate."""
 import pytest
 
-from us_equity_snapshot_pipelines import russell_1000_history as adapter
+from quant_research import russell_1000_history as adapter
 from test_iwb_sec_identifier_retention import _bind, _holding, _parse, _xml
 
 

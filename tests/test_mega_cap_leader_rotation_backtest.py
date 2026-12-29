@@ -5,8 +5,8 @@ import math
 import pandas as pd
 import pytest
 
-from us_equity_snapshot_pipelines.pipelines import mega_cap_leader_rotation_backtest as backtest_module
-from us_equity_snapshot_pipelines.pipelines.mega_cap_leader_rotation_backtest import (
+from quant_research.pipelines import mega_cap_leader_rotation_backtest as backtest_module
+from quant_research.pipelines.mega_cap_leader_rotation_backtest import (
     BACKTEST_SUMMARY_COLUMNS,
     _normalize_price_history,
     _precompute_symbol_feature_history,

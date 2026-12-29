@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines import yfinance_prices
+from quant_research import yfinance_prices
 
 
 def test_load_proxy_candidates_normalizes_http_proxy_file(tmp_path) -> None:

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import us_equity_snapshot_pipelines.lifecycle.tqqq_evidence_risk_mandate as mandate
+import quant_research.lifecycle.tqqq_evidence_risk_mandate as mandate
 import quant_platform_kit.risk.gate as qpk_gate
 from quant_platform_kit.risk.contracts import CandidateRiskIdentity
 from quant_platform_kit.risk.contracts import RiskAction

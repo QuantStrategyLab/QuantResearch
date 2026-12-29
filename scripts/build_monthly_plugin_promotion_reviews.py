@@ -10,7 +10,7 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from us_equity_snapshot_pipelines.plugin_promotion_review import write_plugin_promotion_review_artifacts  # noqa: E402
+from quant_research.plugin_promotion_review import write_plugin_promotion_review_artifacts  # noqa: E402
 
 
 def discover_plugin_promotion_review_inputs(

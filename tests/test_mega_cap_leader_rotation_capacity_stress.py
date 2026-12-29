@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_capacity_stress import build_capacity_stress, main
+from quant_research.mega_cap_leader_rotation_capacity_stress import build_capacity_stress, main
 
 
 def _shadow_summary() -> pd.DataFrame:

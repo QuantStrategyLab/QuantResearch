@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.research.ibit_smart_dca_research import (
+from quant_research.research.ibit_smart_dca_research import (
     build_ibit_smart_dca_research,
     write_ibit_smart_dca_research_outputs,
 )
-from us_equity_snapshot_pipelines.plugin_promotion_review import (
+from quant_research.plugin_promotion_review import (
     build_plugin_promotion_review_from_ibit_research_manifest,
     write_plugin_promotion_review_artifacts,
 )

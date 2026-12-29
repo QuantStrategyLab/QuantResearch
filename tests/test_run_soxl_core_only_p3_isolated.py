@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import us_equity_strategies.entrypoints as entrypoints
+import quant_strategies.entrypoints as entrypoints
 
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "run_soxl_core_only_p3_isolated.py"

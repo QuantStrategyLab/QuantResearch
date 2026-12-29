@@ -7,7 +7,7 @@ import pandas as pd
 
 from scripts.stage_snapshot_source_inputs import main as stage_inputs_main
 from scripts.validate_snapshot_artifact_layout import collect_artifact_layout, main, render_summary
-from us_equity_snapshot_pipelines.contracts import get_profile_contract
+from quant_research.contracts import get_profile_contract
 
 
 def _write_core_artifacts(artifact_dir: Path) -> None:

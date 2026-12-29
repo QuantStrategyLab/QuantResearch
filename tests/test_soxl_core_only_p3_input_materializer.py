@@ -6,13 +6,13 @@ from datetime import date, timedelta
 
 import pytest
 
-from us_equity_snapshot_pipelines.lifecycle import soxl_core_only_p1_binding as p1
-from us_equity_snapshot_pipelines.lifecycle import soxl_core_only_p3_input_materializer as materializer
+from quant_research.lifecycle import soxl_core_only_p1_binding as p1
+from quant_research.lifecycle import soxl_core_only_p3_input_materializer as materializer
 
 
 def _producer() -> dict[str, str]:
     return {
-        "repository": "QuantStrategyLab/UsEquitySnapshotPipelines",
+        "repository": "QuantStrategyLab/QuantResearch",
         "commit_sha": "a" * 40,
         "tree_sha": "b" * 40,
         "tool": "soxl_core_only_p3_materializer_test",

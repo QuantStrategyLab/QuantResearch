@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_liquidity_followup import main
+from quant_research.mega_cap_leader_rotation_crash_brake_liquidity_followup import main
 
 
 def _prices() -> pd.DataFrame:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from us_equity_snapshot_pipelines.lifecycle.backtest_wrapper import (
+from quant_research.lifecycle.backtest_wrapper import (
     UsEquityBacktestRunner,
 )
 

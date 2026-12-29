@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
-from us_equity_snapshot_pipelines.russell_1000_history import (
+from quant_research.russell_1000_history import (
     IWB_SEC_FILING_CIK,
     IWB_SEC_FILING_CLASS_ID,
     IWB_SEC_FILING_SERIES_ID,
@@ -23,13 +23,13 @@ from us_equity_snapshot_pipelines.russell_1000_history import (
     select_iwb_sec_filing_input_version_at_cutoff,
     validate_iwb_sec_universe_snapshot_for_decision,
 )
-from us_equity_snapshot_pipelines.russell_1000_proxy_long_history import (
+from quant_research.russell_1000_proxy_long_history import (
     build_proxy_universe_history,
     main,
 )
 
 # Guard: tests must import the worktree package, not an older installed copy.
-_WORKTREE_SRC = Path(__file__).resolve().parents[1] / "src" / "us_equity_snapshot_pipelines" / "russell_1000_history.py"
+_WORKTREE_SRC = Path(__file__).resolve().parents[1] / "src" / "quant_research" / "russell_1000_history.py"
 assert Path(bind_iwb_sec_filing_input_version.__code__.co_filename).resolve() == _WORKTREE_SRC.resolve()
 
 
