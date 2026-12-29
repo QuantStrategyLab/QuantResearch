@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from us_equity_snapshot_pipelines.contracts import get_profile_contract
+from quant_research.contracts import get_profile_contract
 
 
 def build_parser() -> argparse.ArgumentParser:

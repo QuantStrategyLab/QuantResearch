@@ -15,7 +15,7 @@ compares quoted fills for Nasdaq, gold and bond signals. Only the Nasdaq
 pair feeds the monthly intraday record. The workflow retains
 `intraday-summary.json` for 14 days.
 
-The [signal rule](../src/us_equity_snapshot_pipelines/research/intraday_noise_area.py)
+The [signal rule](../src/quant_research/research/intraday_noise_area.py)
 uses completed minutes, prior sessions and volume-weighted average price.
 The study buys at the ask and sells at the bid. It compares base fills
 with slower fills and higher costs. Missing entries can be skipped.
@@ -33,7 +33,7 @@ Both use 2027-01-04 as the start of forward measurement.
   `intraday-record-summary.json` includes base and stress results. A mean
   half-spread above 5 bp or a base drawdown over 35% flags a review.
 - [Futures trend](../scripts/run_futures_trend_record.py) computes a
-  [monthly proxy model](../src/us_equity_snapshot_pipelines/research/futures_trend.py)
+  [monthly proxy model](../src/quant_research/research/futures_trend.py)
   from adjusted daily closes. It carries positions across the measurement
   boundary. `futures-trend-summary.json` separates history and forward
   results for all markets and for an eight-fund subset. The model is a

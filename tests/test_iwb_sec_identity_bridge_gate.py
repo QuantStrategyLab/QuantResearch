@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from us_equity_snapshot_pipelines import russell_1000_history as adapter
+from quant_research import russell_1000_history as adapter
 from test_iwb_sec_identifier_retention import _INDEX, _holding, _xml
 from test_iwb_sec_placeholder_identity import _row
 

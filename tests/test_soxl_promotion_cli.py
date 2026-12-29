@@ -6,7 +6,7 @@ import pytest
 
 
 def test_cli_requires_explicit_private_paths() -> None:
-    from us_equity_snapshot_pipelines.lifecycle import soxl_promotion_runner as module
+    from quant_research.lifecycle import soxl_promotion_runner as module
 
     with pytest.raises(SystemExit) as exc:
         module.main([])
@@ -17,7 +17,7 @@ def test_cli_requires_explicit_private_paths() -> None:
 def test_cli_contains_no_provider_or_cloud_fallback() -> None:
     runner = (
         Path(__file__).parents[1]
-        / "src/us_equity_snapshot_pipelines/lifecycle/soxl_promotion_runner.py"
+        / "src/quant_research/lifecycle/soxl_promotion_runner.py"
     )
     source = runner.read_text(encoding="utf-8").lower()
 

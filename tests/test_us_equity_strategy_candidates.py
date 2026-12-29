@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.research.us_equity_strategy_candidates import (
+from quant_research.research.us_equity_strategy_candidates import (
     ETF_CANDIDATES,
     SNAPSHOT_BASELINE_CANDIDATES,
     SNAPSHOT_NEW_CANDIDATES,

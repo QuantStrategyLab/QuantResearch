@@ -4,7 +4,7 @@ import json
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.soxl_soxx_trend_income_archive import archive_backtest
+from quant_research.soxl_soxx_trend_income_archive import archive_backtest
 
 
 def _fake_yfinance_download(symbols, *, start, end, auto_adjust, progress, threads):

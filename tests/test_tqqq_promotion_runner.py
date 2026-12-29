@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 from quant_platform_kit.strategy_lifecycle.contracts import PurgedWalkForwardFold
 
-from us_equity_snapshot_pipelines.lifecycle.tqqq_promotion_runner import (
+from quant_research.lifecycle.tqqq_promotion_runner import (
     TQQQ_SWITCHING_CHARACTERIZATION_SHA256,
     TqqqEpisodeSummary,
     TqqqPromotionContractError,
@@ -195,7 +195,7 @@ def test_old_oos_or_purge_plan_is_rejected(bad: TqqqPromotionPlan) -> None:
 def test_active_runner_uses_qpk_evidence_runner_not_any_execution_api() -> None:
     import inspect
 
-    import us_equity_snapshot_pipelines.lifecycle.tqqq_promotion_runner as runner
+    import quant_research.lifecycle.tqqq_promotion_runner as runner
 
     source = inspect.getsource(runner.run_tqqq_promotion_research)
     assert ".run_promotion(" in source
@@ -249,7 +249,7 @@ def test_custom_candidate_identity_can_pin_its_own_component_revisions() -> None
 def test_custom_candidate_identity_propagates_to_runner_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import us_equity_snapshot_pipelines.lifecycle.tqqq_promotion_runner as runner_module
+    import quant_research.lifecycle.tqqq_promotion_runner as runner_module
 
     identity = _identity(
         ues_revision="f" * 40,

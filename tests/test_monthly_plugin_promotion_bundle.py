@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from scripts.run_monthly_report_bundle import build_bundle, render_ai_review_input, render_job_summary
-from us_equity_snapshot_pipelines.contracts import list_scheduled_profile_contracts
+from quant_research.contracts import list_scheduled_profile_contracts
 
 from tests.test_monthly_report_bundle import _write_json, _write_profile_artifacts
 

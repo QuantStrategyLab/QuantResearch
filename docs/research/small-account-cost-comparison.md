@@ -54,6 +54,6 @@ cost?
 ## Running
 
 `.github/workflows/small-account-cost-comparison.yml` (manual dispatch) runs
-`us_equity_snapshot_pipelines.research.small_account_cost_comparison` and writes the report
+`quant_research.research.small_account_cost_comparison` and writes the report
 to the run summary and a 30-day artifact. The result is evidence for the three-tier
 selector and the capital ladder; it does not authorize any live change.

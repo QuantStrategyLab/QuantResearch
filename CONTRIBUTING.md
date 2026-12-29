@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for contributing to `UsEquitySnapshotPipelines`.
+Thanks for contributing to `QuantResearch`.
 
 Documentation follows the [QuantStrategyLab documentation style guide](https://github.com/QuantStrategyLab/.github/blob/main/docs/STYLE_GUIDE.md).
 

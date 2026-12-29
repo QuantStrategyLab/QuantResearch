@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from us_equity_snapshot_pipelines.research import tqqq_strict_replay as study
+from quant_research.research import tqqq_strict_replay as study
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -118,7 +118,7 @@ def test_mandate_gates_data_access(tmp_path, monkeypatch):
     def no_download(*_args, **_kwargs):
         raise AssertionError("provider access before the cloud guard")
 
-    monkeypatch.setattr("us_equity_snapshot_pipelines.yfinance_prices.download_price_history", no_download)
+    monkeypatch.setattr("quant_research.yfinance_prices.download_price_history", no_download)
     monkeypatch.setattr(study, "verify_mandate", lambda *_args, **_kwargs: None)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.delenv("GITHUB_REF", raising=False)

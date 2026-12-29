@@ -1,4 +1,4 @@
-# UsEquitySnapshotPipelines
+# QuantResearch
 
 This repository builds research snapshots, shadow records and review reports
 for one software-managed portfolio. It also supplies the intraday signal and
@@ -15,7 +15,7 @@ Each part has four lanes. Off disables it, shadow records decisions, paper
 uses a broker practice account and live uses a real account. A deterministic
 gate controls the lane. AI review is advisory.
 
-QuantPlatformKit supplies shared contracts. UsEquityStrategies supplies
+QuantPlatformKit supplies shared contracts. QuantStrategies supplies
 strategy rules. QuantRuntimeSettings provides settings and the web console.
 Cloud schedulers run trading jobs through broker adapters. Operators monitor
 the system in the console and Telegram. Older broker services still report

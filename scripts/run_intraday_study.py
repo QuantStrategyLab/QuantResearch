@@ -16,8 +16,8 @@ from typing import NamedTuple
 
 # The top-level package imports research dependencies absent on the runner.
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src" / "us_equity_snapshot_pipelines"))
-sys.path.insert(0, str(ROOT / "src" / "us_equity_snapshot_pipelines" / "research"))
+sys.path.insert(0, str(ROOT / "src" / "quant_research"))
+sys.path.insert(0, str(ROOT / "src" / "quant_research" / "research"))
 from market_data.alpaca import NEW_YORK, QUOTE_WINDOW_SECONDS, SESSION_MINUTES, Alpaca, Quote, ReadError
 from intraday_noise_area import FLAT, LOOKBACK, evaluate, session
 

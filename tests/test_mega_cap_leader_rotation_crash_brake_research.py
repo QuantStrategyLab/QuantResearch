@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_research import (
+from quant_research.mega_cap_leader_rotation_crash_brake_research import (
     build_panic_brake_mode_history,
     main,
     run_crash_brake_research,

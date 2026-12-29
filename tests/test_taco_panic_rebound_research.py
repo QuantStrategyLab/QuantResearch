@@ -9,7 +9,7 @@ if importlib.util.find_spec("quant_strategy_plugins") is None:
 
 import pandas as pd  # noqa: E402
 
-from us_equity_snapshot_pipelines.research.taco_panic_rebound_research import (  # noqa: E402
+from quant_research.research.taco_panic_rebound_research import (  # noqa: E402
     DEFAULT_SYMBOLS,
     EVENT_KIND_SHOCK,
     EVENT_KIND_SOFTENING,
@@ -24,7 +24,7 @@ from us_equity_snapshot_pipelines.research.taco_panic_rebound_research import ( 
     summarize_symbol_windows,
     split_symbols,
 )
-from us_equity_snapshot_pipelines.research.taco_panic_rebound_backtest import run_backtest as run_portfolio_backtest  # noqa: E402
+from quant_research.research.taco_panic_rebound_backtest import run_backtest as run_portfolio_backtest  # noqa: E402
 
 
 def _sample_prices() -> pd.DataFrame:

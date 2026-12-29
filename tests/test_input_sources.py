@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from us_equity_snapshot_pipelines.input_sources import (
+from quant_research.input_sources import (
     DEFAULT_REMOTE_COPY_TIMEOUT_SECONDS,
     _default_http_copy,
     resolve_input_source,
@@ -97,7 +97,7 @@ def test_default_http_copy_uses_timeout_and_streams_response(monkeypatch, tmp_pa
         calls.append((request.full_url, timeout))
         return FakeResponse()
 
-    monkeypatch.setattr("us_equity_snapshot_pipelines.input_sources.urlopen", fake_urlopen)
+    monkeypatch.setattr("quant_research.input_sources.urlopen", fake_urlopen)
     target = tmp_path / "prices.csv"
 
     _default_http_copy("https://example.com/prices.csv", target)

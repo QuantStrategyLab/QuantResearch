@@ -13,8 +13,8 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from us_equity_snapshot_pipelines.global_etf_offensive_rotation_research import resolve_experiment_profile  # noqa: E402
-from us_equity_snapshot_pipelines.global_etf_promotion_bundle import build_global_etf_promotion_bundle  # noqa: E402
+from quant_research.global_etf_offensive_rotation_research import resolve_experiment_profile  # noqa: E402
+from quant_research.global_etf_promotion_bundle import build_global_etf_promotion_bundle  # noqa: E402
 
 DEFAULT_ARTIFACT_ROOT = PROJECT_ROOT / "data" / "output"
 

@@ -162,7 +162,7 @@ def _load_isolated_module():
 
 def _load_paired_shadow_module():
     path = (
-        Path(__file__).parents[1] / "src" / "us_equity_snapshot_pipelines" /
+        Path(__file__).parents[1] / "src" / "quant_research" /
         "lifecycle" / "soxl_three_asset_paired_shadow.py"
     )
     spec = importlib.util.spec_from_file_location("qsl_soxl_three_asset_paired_shadow", path)
@@ -225,8 +225,8 @@ def _build_mid_weight_decision_builder(
     volatility_delever_enabled: bool | None = None,
 ):
     from quant_platform_kit.common.strategy_contracts import StrategyContext
-    from us_equity_strategies import entrypoints
-    from us_equity_strategies.strategies import soxl_soxx_trend_income as strategy
+    from quant_strategies import entrypoints
+    from quant_strategies.strategies import soxl_soxx_trend_income as strategy
 
     runtime_config = dict(p2["runtime_config"])
     runtime_config["blend_gate_mid_soxl_weight"] = parameter
@@ -256,7 +256,7 @@ def _build_mid_weight_decision_builder(
         )
         summary = {
             "schema_version": "qsl.soxl-soxx-three-asset-learning-decision.v1",
-            "entrypoint": "us_equity_strategies.strategies.soxl_soxx_trend_income.build_rebalance_plan",
+            "entrypoint": "quant_strategies.strategies.soxl_soxx_trend_income.build_rebalance_plan",
             "as_of": item["as_of"].isoformat(),
             "target_values": {symbol: float(plan["targets"][symbol]) for symbol in ("SOXL", "SOXX", "BOXX")},
             "diagnostics": {field: plan.get(field) for field in isolated._DIAGNOSTIC_FIELDS},
@@ -282,7 +282,7 @@ def _source_learning_replay(value: Mapping[str, object], candidate: Mapping[str,
 
     replay = isolated._stateful_replay_with_decision_builder(
         request, decision_builder=decide,
-        entrypoint="us_equity_strategies.strategies.soxl_soxx_trend_income.build_rebalance_plan",
+        entrypoint="quant_strategies.strategies.soxl_soxx_trend_income.build_rebalance_plan",
         result_schema=LEARNING_REPLAY_RESULT_SCHEMA,
     )
     result = {
@@ -325,7 +325,7 @@ def run_learning(
         "development_cutoff": DEVELOPMENT_CUTOFF,
         "p1_identity": source["p1_identity"],
         "source_identity": {
-            "repository": "QuantStrategyLab/UsEquityStrategies",
+            "repository": "QuantStrategyLab/QuantStrategies",
             "revision": "7756fe32585e85cf1d09a163203a02e3eee39fe1",
             "quant_platform_kit_revision": "3acab1923a97b805b077c85c6c19657be0143bac",
             "uv_lock_sha256": P2_UES_UV_LOCK_SHA256,
@@ -618,7 +618,7 @@ def run_attribution(
         "initial_equity": ATTRIBUTION_INITIAL_EQUITY,
         "p1_identity": source["p1_identity"],
         "source_identity": {
-            "repository": "QuantStrategyLab/UsEquityStrategies",
+            "repository": "QuantStrategyLab/QuantStrategies",
             "revision": "7756fe32585e85cf1d09a163203a02e3eee39fe1",
             "quant_platform_kit_revision": "3acab1923a97b805b077c85c6c19657be0143bac",
             "uv_lock_sha256": P2_UES_UV_LOCK_SHA256,
@@ -665,7 +665,7 @@ def run_volatility_ablation(
         "initial_equity": ATTRIBUTION_INITIAL_EQUITY,
         "p1_identity": source["p1_identity"],
         "source_identity": {
-            "repository": "QuantStrategyLab/UsEquityStrategies",
+            "repository": "QuantStrategyLab/QuantStrategies",
             "revision": "7756fe32585e85cf1d09a163203a02e3eee39fe1",
             "quant_platform_kit_revision": "3acab1923a97b805b077c85c6c19657be0143bac",
             "uv_lock_sha256": P2_UES_UV_LOCK_SHA256,
@@ -723,11 +723,11 @@ def _validation_proposal(
             )
             or summary.get("promotion_eligible") is not False
             or consumer_source != {
-                "repository": "QuantStrategyLab/UsEquitySnapshotPipelines",
+                "repository": "QuantStrategyLab/QuantResearch",
                 "revision": WATCHER_CONSUMER_REVISION,
             }
             or numeric_source != {
-                "repository": "QuantStrategyLab/UsEquityStrategies",
+                "repository": "QuantStrategyLab/QuantStrategies",
                 "revision": "7756fe32585e85cf1d09a163203a02e3eee39fe1",
                 "quant_platform_kit_revision": WATCHER_QPK_REVISION,
                 "uv_lock_sha256": P2_UES_UV_LOCK_SHA256,
@@ -897,7 +897,7 @@ def run_fixed_validation_from_verified_p1(
     development_summary: Mapping[str, object], ues_project: Path, p2_candidate_path: Path,
     watcher_development_summary_sha256: str | None = None,
 ):
-    from us_equity_snapshot_pipelines.lifecycle.soxl_core_only_p3_input_materializer import (
+    from quant_research.lifecycle.soxl_core_only_p3_input_materializer import (
         materialize_soxl_core_only_p3_input,
     )
 
@@ -1002,7 +1002,7 @@ def run_learning_from_verified_p1(
     *, binding: Mapping[str, object], manifest: Mapping[str, object], member_bytes: bytes,
     ues_project: Path, p2_candidate_path: Path, mid_soxl_weights: Sequence[float],
 ) -> dict[str, object]:
-    from us_equity_snapshot_pipelines.lifecycle.soxl_core_only_p3_input_materializer import (
+    from quant_research.lifecycle.soxl_core_only_p3_input_materializer import (
         materialize_soxl_core_only_p3_input,
     )
 
@@ -1025,7 +1025,7 @@ def run_attribution_from_verified_p1(
     ues_project: Path,
     p2_candidate_path: Path,
 ) -> dict[str, object]:
-    from us_equity_snapshot_pipelines.lifecycle.soxl_core_only_p3_input_materializer import (
+    from quant_research.lifecycle.soxl_core_only_p3_input_materializer import (
         materialize_soxl_core_only_p3_input,
     )
 
@@ -1052,7 +1052,7 @@ def run_volatility_ablation_from_verified_p1(
     ues_project: Path,
     p2_candidate_path: Path,
 ) -> dict[str, object]:
-    from us_equity_snapshot_pipelines.lifecycle.soxl_core_only_p3_input_materializer import (
+    from quant_research.lifecycle.soxl_core_only_p3_input_materializer import (
         materialize_soxl_core_only_p3_input,
     )
 
@@ -1102,8 +1102,8 @@ def _source_paired_shadow_decision(
 
     from quant_platform_kit.common.models import PortfolioSnapshot, Position
     from quant_platform_kit.common.strategy_contracts import StrategyContext
-    from us_equity_strategies import entrypoints
-    from us_equity_strategies.strategies import soxl_soxx_trend_income as strategy
+    from quant_strategies import entrypoints
+    from quant_strategies.strategies import soxl_soxx_trend_income as strategy
 
     positions = tuple(
         Position(
@@ -1150,7 +1150,7 @@ def _source_paired_shadow_decision(
     )
     result = {
         "schema_version": "qsl.soxl-soxx-three-asset-learning-decision.v1",
-        "entrypoint": "us_equity_strategies.strategies.soxl_soxx_trend_income.build_rebalance_plan",
+        "entrypoint": "quant_strategies.strategies.soxl_soxx_trend_income.build_rebalance_plan",
         "as_of": str(request["as_of"]),
         "target_values": {
             symbol: float(plan["targets"][symbol]) for symbol in ("SOXL", "SOXX", "BOXX")

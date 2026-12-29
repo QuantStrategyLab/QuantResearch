@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.global_etf_promotion_bundle import (
+from quant_research.global_etf_promotion_bundle import (
     build_global_etf_promotion_bundle,
     main,
 )

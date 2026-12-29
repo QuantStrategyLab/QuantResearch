@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from us_equity_snapshot_pipelines.russell_1000_inputs import main
+from quant_research.russell_1000_inputs import main
 
 
 if __name__ == "__main__":

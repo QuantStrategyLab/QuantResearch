@@ -10,25 +10,25 @@ from scripts.build_monthly_live_replacement_reviews import (
     discover_replacement_review_inputs,
 )
 from scripts.run_monthly_report_bundle import build_bundle
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_live_decay_followup import (
+from quant_research.mega_cap_leader_rotation_crash_brake_live_decay_followup import (
     main as live_decay_main,
 )
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_liquidity_followup import (
+from quant_research.mega_cap_leader_rotation_crash_brake_liquidity_followup import (
     main as liquidity_main,
 )
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_overfit_followup import (
+from quant_research.mega_cap_leader_rotation_crash_brake_overfit_followup import (
     main as overfit_main,
 )
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_promotion_review import (
+from quant_research.mega_cap_leader_rotation_crash_brake_promotion_review import (
     main as promotion_review_main,
 )
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_research import (
+from quant_research.mega_cap_leader_rotation_crash_brake_research import (
     main as research_main,
 )
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_shadow_review import (
+from quant_research.mega_cap_leader_rotation_crash_brake_shadow_review import (
     main as shadow_review_main,
 )
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_stress_followup import (
+from quant_research.mega_cap_leader_rotation_crash_brake_stress_followup import (
     main as stress_main,
 )
 

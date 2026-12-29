@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines import global_etf_oos_window_diagnostics as diagnostics
+from quant_research import global_etf_oos_window_diagnostics as diagnostics
 
 
 class GlobalEtfOosWindowDiagnosticsTests(unittest.TestCase):

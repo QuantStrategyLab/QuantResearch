@@ -9,19 +9,19 @@ import pandas as pd
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-USEQ_STRATEGIES_ROOT = PROJECT_ROOT.parent / "UsEquityStrategies" / "src"
+USEQ_STRATEGIES_ROOT = PROJECT_ROOT.parent / "QuantStrategies" / "src"
 QPK_ROOT = PROJECT_ROOT.parent / "QuantPlatformKit" / "src"
 for path in (PROJECT_ROOT / "src", USEQ_STRATEGIES_ROOT, QPK_ROOT):
     text = str(path)
     if text not in sys.path:
         sys.path.insert(0, text)
 
-pytest.importorskip("us_equity_strategies")
+pytest.importorskip("quant_strategies")
 
-from us_equity_snapshot_pipelines.russell_leader_rotation_shadow_cycle import (  # noqa: E402
+from quant_research.russell_leader_rotation_shadow_cycle import (  # noqa: E402
     run_russell_leader_rotation_shadow_cycle,
 )
-from us_equity_snapshot_pipelines.shadow_contract import (  # noqa: E402
+from quant_research.shadow_contract import (  # noqa: E402
     SHADOW_CYCLE_CONTRACT_SCHEMA_VERSION,
     validate_shadow_cycle_contract,
 )

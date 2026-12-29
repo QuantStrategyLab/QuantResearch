@@ -14,7 +14,7 @@ def test_qsl_metadata_has_compat_bundle() -> None:
     qsl = data["qsl"]
     assert qsl["tier"] == "pipeline"
     assert qsl["upgrade_ring"] == "ring_c"
-    assert qsl.get("repo") == "UsEquitySnapshotPipelines"
+    assert qsl.get("repo") == "QuantResearch"
     compat = qsl["compat"]
     assert compat["bundle"] == "2026.09.1"
     assert qsl.get("artifact_contract") == "docs/artifact-contract.md"

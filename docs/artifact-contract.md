@@ -1,6 +1,6 @@
 # Snapshot artifacts
 
-The [profile registry](../src/us_equity_snapshot_pipelines/contracts.py) defines
+The [profile registry](../src/quant_research/contracts.py) defines
 file names and contract versions. The scheduled profiles are
 `global_etf_rotation` and `russell_top50_leader_rotation`.
 The package also registers `new_r1000_residual_strength_20` for local builds.
@@ -19,7 +19,7 @@ is `<profile>.feature_snapshot.v1`.
 
 ## Validation
 
-The [publisher](../src/us_equity_snapshot_pipelines/publish.py) checks the
+The [publisher](../src/quant_research/publish.py) checks the
 snapshot against the manifest's `row_count`, `snapshot_sha256` and
 `snapshot_as_of`. It requires at least one row by default. If supplied,
 `price_as_of` must cover the snapshot date. When the source used a fallback,

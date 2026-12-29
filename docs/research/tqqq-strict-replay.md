@@ -8,7 +8,7 @@ Earlier historical notebooks showed very high returns for `tqqq_growth_income` u
 
 ## Rules fixed before running
 
-1. **Strategy.** Complete `tqqq_growth_income` rules from `UsEquityStrategies` at commit `1fcfeac3dfad95db6b70ed3af19ce49c62f2c3ef` (`tqqq_growth_income_manifest.default_config` & `build_rebalance_plan`, matching `tqqq_growth_income_archive` unchanged):
+1. **Strategy.** Complete `tqqq_growth_income` rules from `QuantStrategies` at commit `1fcfeac3dfad95db6b70ed3af19ce49c62f2c3ef` (`tqqq_growth_income_manifest.default_config` & `build_rebalance_plan`, matching `tqqq_growth_income_archive` unchanged):
    - Target core sleeve: `45% TQQQ / 45% QQQM` (`QQQ` proxy before `QQQM` listing on `2020-10-13`) / `2%` cash reserve / remainder `BOXX` (`BIL` cash proxy).
    - Trend & risk filters: `QQQ MA200` + `MA20` slope, `20d` pullback rebound (`2.0x` volatility-scaled), `5d` rolling `p90 / 252d` volatility delever (`[0.24, 0.36]`), `rebalance_threshold_ratio: 0.01`.
    - Income layer (`income_layer_start_usd: 250000.0`): inactive on a USD 1,500 starting account; long-history replay disables the USD 250k+ diversified income sleeve (`income_layer_enabled: false`) consistently across both baselines and strict replay.

@@ -4,7 +4,7 @@ import json
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.tqqq_growth_income_archive import MANAGED_SYMBOLS, archive_backtest, run_backtest
+from quant_research.tqqq_growth_income_archive import MANAGED_SYMBOLS, archive_backtest, run_backtest
 
 
 def _sample_tqqq_prices(*, include_income: bool = False) -> pd.DataFrame:

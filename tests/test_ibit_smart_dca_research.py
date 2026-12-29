@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.research.ibit_smart_dca_research import (
+from quant_research.research.ibit_smart_dca_research import (
     build_ibit_dca_review_summary,
     build_ibit_smart_dca_research,
     render_ibit_dca_research_report,
@@ -406,7 +406,7 @@ def test_plugin_live_gate_rejects_no_value_overlay() -> None:
 
 
 def test_download_ibit_smart_dca_price_history_uses_btc_alias(monkeypatch) -> None:
-    from us_equity_snapshot_pipelines import ibit_smart_dca_research as module
+    from quant_research import ibit_smart_dca_research as module
 
     calls: list[dict[str, object]] = []
 
@@ -446,4 +446,4 @@ def test_download_ibit_smart_dca_price_history_uses_btc_alias(monkeypatch) -> No
 def test_ibit_smart_dca_research_entrypoint_is_registered() -> None:
     scripts = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["scripts"]
 
-    assert scripts["useq-research-ibit-smart-dca"] == "us_equity_snapshot_pipelines.ibit_smart_dca_research:main"
+    assert scripts["useq-research-ibit-smart-dca"] == "quant_research.ibit_smart_dca_research:main"

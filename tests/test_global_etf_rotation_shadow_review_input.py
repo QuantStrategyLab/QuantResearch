@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.global_etf_rotation_shadow_review import build_shadow_review_artifacts
-from us_equity_snapshot_pipelines.global_etf_rotation_shadow_review_input import (
+from quant_research.global_etf_rotation_shadow_review import build_shadow_review_artifacts
+from quant_research.global_etf_rotation_shadow_review_input import (
     build_shadow_review_input_artifacts,
     build_shadow_review_input_payload,
     main,
 )
-from us_equity_snapshot_pipelines.live_replacement_review import build_live_replacement_review
+from quant_research.live_replacement_review import build_live_replacement_review
 
 
 def _ranking() -> pd.DataFrame:

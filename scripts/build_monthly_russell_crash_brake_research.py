@@ -12,7 +12,7 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_research import main as research_main  # noqa: E402
+from quant_research.mega_cap_leader_rotation_crash_brake_research import main as research_main  # noqa: E402
 
 DEFAULT_ARTIFACT_ROOT = PROJECT_ROOT / "data" / "output"
 

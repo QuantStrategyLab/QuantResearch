@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_promotion_review import (
+from quant_research.mega_cap_leader_rotation_promotion_review import (
     build_promotion_review,
     main,
 )

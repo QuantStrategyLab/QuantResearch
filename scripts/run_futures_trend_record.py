@@ -8,7 +8,7 @@ from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "src" / "us_equity_snapshot_pipelines"
+PACKAGE = ROOT / "src" / "quant_research"
 sys.path[:0] = [str(PACKAGE), str(PACKAGE / "research")]
 from market_data.alpaca import NEW_YORK, Alpaca, ReadError
 from futures_trend import EXPENSE, SETS, summary

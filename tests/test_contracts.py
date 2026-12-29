@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from us_equity_snapshot_pipelines.contracts import get_profile_contract, list_profile_contracts, list_scheduled_profile_contracts
+from quant_research.contracts import get_profile_contract, list_profile_contracts, list_scheduled_profile_contracts
 
 
 def test_lists_snapshot_profile_contracts() -> None:

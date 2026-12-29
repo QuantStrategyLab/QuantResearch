@@ -4,7 +4,7 @@ import json
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines.live_replacement_review import (
+from quant_research.live_replacement_review import (
     build_live_replacement_review,
     main,
 )

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines import global_etf_rotation_universe_sensitivity as research
+from quant_research import global_etf_rotation_universe_sensitivity as research
 
 
 def _price_history() -> pd.DataFrame:

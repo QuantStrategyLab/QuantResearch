@@ -14,7 +14,7 @@ import pandas as pd  # noqa: E402
 from quant_strategy_plugins import strategy_plugin_runner as base_runner  # noqa: E402
 
 from quant_strategy_plugins.crisis_response_research import ROUTE_TRUE_CRISIS  # noqa: E402
-from us_equity_snapshot_pipelines.strategy_plugin_runner import (  # noqa: E402
+from quant_research.strategy_plugin_runner import (  # noqa: E402
     GENERAL_MARKET_REGIME_NOTIFICATION_TARGET,
     IBIT_SMART_DCA_STRATEGY,
     IBIT_ZSCORE_EXIT_POLICY,

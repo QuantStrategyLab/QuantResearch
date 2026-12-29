@@ -3,7 +3,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_concentration_variants import (
+from quant_research.mega_cap_leader_rotation_concentration_variants import (
     _build_close_and_returns,
     _build_rebalance_trade_rows,
     _rebalance_weight_deltas,
@@ -11,7 +11,7 @@ from us_equity_snapshot_pipelines.mega_cap_leader_rotation_concentration_variant
     main,
     run_concentration_variant_research,
 )
-from us_equity_snapshot_pipelines.pipelines import mega_cap_leader_rotation_backtest as backtest_module
+from quant_research.pipelines import mega_cap_leader_rotation_backtest as backtest_module
 
 
 def _sample_prices() -> pd.DataFrame:

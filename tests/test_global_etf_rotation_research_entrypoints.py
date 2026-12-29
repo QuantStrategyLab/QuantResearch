@@ -5,8 +5,8 @@ from pathlib import Path
 
 
 EXPECTED_GLOBAL_ETF_ENTRYPOINTS = {
-    "useq-build-global-etf-shadow-review": "us_equity_snapshot_pipelines.global_etf_rotation_shadow_review:main",
-    "useq-build-global-etf-shadow-review-input": "us_equity_snapshot_pipelines.global_etf_rotation_shadow_review_input:main",
+    "useq-build-global-etf-shadow-review": "quant_research.global_etf_rotation_shadow_review:main",
+    "useq-build-global-etf-shadow-review-input": "quant_research.global_etf_rotation_shadow_review_input:main",
 }
 
 

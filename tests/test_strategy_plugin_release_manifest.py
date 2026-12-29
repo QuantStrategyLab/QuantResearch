@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from us_equity_snapshot_pipelines.artifacts import (
+from quant_research.artifacts import (
     normalize_strategy_plugin_gcs_prefix,
     write_strategy_plugin_release_manifest,
 )
@@ -32,7 +32,7 @@ def test_write_strategy_plugin_release_manifest_creates_versioned_release(tmp_pa
 
     manifest_path = write_strategy_plugin_release_manifest(
         output_dir=output_dir,
-        repository="QuantStrategyLab/UsEquitySnapshotPipelines",
+        repository="QuantStrategyLab/QuantResearch",
         git_sha="abcdef1234567890",
         run_id="12345",
         run_attempt="2",

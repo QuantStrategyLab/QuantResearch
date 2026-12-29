@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from us_equity_snapshot_pipelines import global_etf_rotation_snapshot as snapshot
-from us_equity_snapshot_pipelines.pipelines import global_etf_rotation_snapshot as snapshot_impl
+from quant_research import global_etf_rotation_snapshot as snapshot
+from quant_research.pipelines import global_etf_rotation_snapshot as snapshot_impl
 
 
 def _prices(symbols: tuple[str, ...], *, periods: int = 280) -> pd.DataFrame:

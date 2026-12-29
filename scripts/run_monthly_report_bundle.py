@@ -15,7 +15,7 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from us_equity_snapshot_pipelines.contracts import list_profile_contracts, list_scheduled_profile_contracts  # noqa: E402
+from quant_research.contracts import list_profile_contracts, list_scheduled_profile_contracts  # noqa: E402
 
 
 DEFAULT_ARTIFACT_ROOT = PROJECT_ROOT / "data" / "output"
@@ -816,7 +816,7 @@ def build_bundle(
         "schema_version": "2026-05-10",
         "generated_at_utc": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         "report_month": report_month,
-        "source_project": "UsEquitySnapshotPipelines",
+        "source_project": "QuantResearch",
         "status": status,
         "artifact_root": str(root),
         "profile_count": len(profiles),
@@ -1044,7 +1044,7 @@ def render_ai_review_input(bundle: dict[str, Any]) -> str:
     lines = [
         "# US Equity Snapshot Monthly Review Input",
         "",
-        "Use this file as the primary input for the monthly AI review of UsEquitySnapshotPipelines.",
+        "Use this file as the primary input for the monthly AI review of QuantResearch.",
         "",
         "## Review Intent",
         "",

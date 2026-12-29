@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_promotion_bundle import build_promotion_bundle, main
+from quant_research.mega_cap_leader_rotation_promotion_bundle import build_promotion_bundle, main
 
 
 def _summary() -> pd.DataFrame:

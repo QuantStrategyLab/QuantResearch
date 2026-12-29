@@ -11,7 +11,7 @@ from scripts.build_monthly_russell_crash_brake_review_chain import (
     discover_crash_brake_research_runs,
     main,
 )
-from us_equity_snapshot_pipelines.mega_cap_leader_rotation_crash_brake_research import main as research_main
+from quant_research.mega_cap_leader_rotation_crash_brake_research import main as research_main
 
 
 def _sample_prices() -> pd.DataFrame:
