@@ -15,7 +15,6 @@ from .pipelines import (
     mega_cap_leader_rotation_run_backtest,
     mag7_leveraged_pullback_run_backtest,
     soxl_trend_income_run_backtest,
-    tecl_xlk_trend_income_run_backtest,
     r1000_mf_run_backtest,
     # Live monitors
     build_live_decay_monitor,
@@ -46,7 +45,6 @@ __all__ = [
     "mega_cap_leader_rotation_run_backtest",
     "mag7_leveraged_pullback_run_backtest",
     "soxl_trend_income_run_backtest",
-    "tecl_xlk_trend_income_run_backtest",
     "r1000_mf_run_backtest",
     "build_live_decay_monitor",
     "build_strategy_decay_summary",
