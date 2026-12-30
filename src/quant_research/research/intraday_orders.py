@@ -429,10 +429,10 @@ def _day_working(m, j, report, state, touch, dispatch):
     if report.status != "working" or report.cumulative == j.intent.shares or (j.final and not sale):
         return _review(j)
     if not sale and touch:
+        if dispatch and j.attempt == "cancel":
+            return Step(state, "cancel", "drain", j)
         if j.attempt != "cancel" or m.now - (j.cancel_at or j.since) >= timedelta(seconds=10):
             return Step(state, "write_attempt", "drain", replace(j, attempt="cancel", cancel_at=m.now))
-        if dispatch:
-            return Step(state, "cancel", "drain", j)
     return Step(state, "wait", "working", j)
 
 

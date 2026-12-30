@@ -480,6 +480,14 @@ def test_late_terminal_is_not_a_timeout(partial):
     assert result.state == "held" and not result.alarm and not result.journal.locked
 
 
+def test_slow_facts_do_not_postpone_a_granted_cancel():
+    first, _, broker = pair()
+    first.send(tick())
+    assert first.run(tick()).action == "write_attempt"
+    assert first.run(tick(30, 12)).action == "cancel"
+    assert broker.cancels == ["1"]
+
+
 def test_repeat_cancel_keeps_original_timeout():
     first, second, broker = pair()
     first.send(tick())
