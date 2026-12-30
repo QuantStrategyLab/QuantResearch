@@ -4,12 +4,9 @@ Persist each returned journal before proceeding. Only a successful unique
 write_attempt grants a single, non-recoverable dispatch right. Call step
 again immediately with fresh facts and just_written set to that journal.
 Never reconstruct this right on restart. Unknown outcomes stay reserved.
-The timed policy has one writer and an independent alarm reader.
-
 Both jobs append DayJournal at the next sequence against the prior head.
 Reload on conflict. Recheck the head before dispatch. Submit journal.intent
-or cancel journal.broker_id once, without retries. Require terminal detail.
-Supply peer_age only when both jobs are ready.
+or cancel journal.broker_id once per reservation. Require terminal detail.
 """
 
 from dataclasses import dataclass, replace
@@ -50,6 +47,7 @@ class Controls:
     qualified: Contract | None = None
     collateral: int = 0  # Proven, in addition to cash
     overnight: int = 0  # Per contract
+    confirmed_check: datetime | None = None  # Holding only, never an entry signal.
 
 
 class Order(NamedTuple):
@@ -392,17 +390,18 @@ class DayJournal(Journal):
     intent: DayIntent | None = None
     broker_id: str | None = None
     reconciled: tuple[Report, frozenset[Fill]] | None = None
+    cancel_at: datetime | None = None
 
 
 def _reserve(j, now, intent):
-    prepared = replace(j, intent=intent, since=now, attempt="submit", broker_id=None)
+    prepared = replace(j, intent=intent, since=now, cancel_at=None, attempt="submit", broker_id=None)
     return Step("closing" if j.closing else "flat", "write_attempt", intent.side, prepared)
 
 
 def _day_flat(m, c, j, b, check, target, touch, backup, dispatch):
     if any((b.position, b.symbol, b.orders, b.terminal, b.reports, j.fills, j.final is not None)):
         return _review(j)
-    admit = touch and not backup and not b.halted and m.now.time() <= time(15, 30)
+    admit = touch and not backup and not b.halted and check and check.time() <= time(15, 30)
     order, reason = _entry(m, c, j, check, target) if admit else (None, "entry_closed")
     if j.entry:
         if dispatch and order == j.entry:
@@ -430,8 +429,8 @@ def _day_working(m, j, report, state, touch, dispatch):
     if report.status != "working" or report.cumulative == j.intent.shares or (j.final and not sale):
         return _review(j)
     if not sale and touch:
-        if j.attempt != "cancel":
-            return Step(state, "write_attempt", "drain", replace(j, attempt="cancel", since=m.now))
+        if j.attempt != "cancel" or m.now - (j.cancel_at or j.since) >= timedelta(seconds=10):
+            return Step(state, "write_attempt", "drain", replace(j, attempt="cancel", cancel_at=m.now))
         if dispatch:
             return Step(state, "cancel", "drain", j)
     return Step(state, "wait", "working", j)
@@ -476,18 +475,13 @@ def _day_terminal(m, j, b, check, touch, report, state, entered, filled):
     return _sell(m, j, b, touch, 2)
 
 
-def _day_should_close(m, j, check, ready, target):
-    changed = ready and target != j.entry.symbol
-    stale = check and not ready and m.now - check >= WINDOW
-    return changed or stale or j.locked
-
-
 def _day_plan(m, c, j, b, backup, dispatch):
     check = latest_check(m.now)
     ready = check and check <= m.through <= m.now
     target = signal(m, check) if ready and not (j.locked or j.closing) else None
     touch = c.lease and c.session and time(9, 30) <= m.now.time() < m.close
-    if j.entry and _day_should_close(m, j, check, ready, target):
+    missed = check and check != c.confirmed_check and m.now - check >= WINDOW
+    if j.entry and (j.locked or (target != j.entry.symbol if ready else missed)):
         j = replace(j, closing=True)
     if not b.current:
         return Step("review", "alarm", "broker_unavailable", j, alarm="broker_unavailable")
@@ -557,14 +551,18 @@ def _software(m, c, j, b, backup, responding, dispatch):
     ended = j.ended or c.sleeve_loss >= c.budget
     clock = replace(m, now=m.now - timedelta(seconds=15)) if backup else m
     reason = closing_reason(clock, c.permit, j.baseline - b.equity, c.daily_limit, j.locked or ended)
-    locked = bool(reason or carry or late or not responding)
-    j = replace(j, locked=locked, ended=ended)
-    result = _day_plan(m, replace(c, settled=b.settled), j, b, backup, dispatch)
+    j = replace(j, locked=bool(reason or carry or not responding), ended=ended)
+    c = replace(c, settled=b.settled)
+    result = _day_plan(m, c, j, b, backup, dispatch)
+    if late and b.terminal and result.journal.reconciled and result.journal.reconciled[0] == b.terminal:
+        late = False
+    if late and not j.locked:
+        result = _day_plan(m, c, replace(j, locked=True), b, backup, dispatch)
     return result._replace(alarm=_day_alarm(result, m.now, carry, late, responding))
 
 
 def _software_step(m, c, j, b, just_written, responding, backup, peer_age):
-    healthy = responding and peer_age is not None and timedelta(0) <= peer_age < timedelta(seconds=30)
+    healthy = responding and peer_age is not None and timedelta(0) <= peer_age < timedelta(seconds=60)
     result = _software(m, c, j, b, backup, healthy, just_written == j)
     if isinstance(j, DayJournal) and result.journal != j:
         return result._replace(journal=replace(result.journal, sequence=j.sequence + 1))
