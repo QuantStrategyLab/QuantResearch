@@ -75,7 +75,7 @@ class Exchange:
 
     def cancel(self, broker_id):
         (order,) = self.working
-        assert order.intent.side == "buy" and order.broker_id == broker_id and broker_id not in self.cancels
+        assert order.intent.side == "buy" and order.broker_id == broker_id
         self.cancels.append(broker_id)  # Still working until terminal detail arrives.
         return Outcome("unknown") if self.lose_reply else Outcome("accepted", broker_id)
 
@@ -107,6 +107,11 @@ class Runner:
         self.store, self.broker, self.backup = store, broker, backup
         self.right = self.outcome = None
 
+    def check_repeat(self, head):
+        prior = self.store.rows[head.sequence - 1]
+        if prior.attempt == head.attempt and prior.intent == head.intent:
+            assert head.attempt == "cancel" and head.cancel_at - prior.cancel_at >= timedelta(seconds=10)
+
     def plan(self, m, c=CASH, responding=True, peer_age=timedelta(0), **facts):
         head = self.store.head
         ids = (head.intent.key,) if head.intent else ()
@@ -116,12 +121,11 @@ class Runner:
                       responding=responding, peer_age=peer_age, just_written=right)
         if result.action in ("submit", "cancel"):
             assert right == head and head.attempt == result.action
-            assert self.store.rows[head.sequence - 1].attempt != head.attempt or (
-                self.store.rows[head.sequence - 1].intent != head.intent)
+            self.check_repeat(head)
             assert c.session and c.lease and time(9, 30) <= m.now.time() < m.close
             if result.action == "submit" and head.intent.side == "buy":
                 assert not self.backup and responding and c.permit and not head.locked
-                assert m.now.time() <= time(15, 30) and m.now - head.entry.check <= timedelta(seconds=60)
+                assert head.entry.check.time() <= time(15, 30) and m.now - head.entry.check <= timedelta(seconds=60)
         assert not result.journal.covered and not result.journal.active
         return head, result
 
@@ -327,10 +331,11 @@ def test_buy_admission_and_dispatch_recheck():
     assert second.run(tick()).action == "wait"
     assert first.plan(tick(), peer_age=None)[1].stopped
     assert first.run(tick(30, 61)).action == "wait"
-    assert first.run(tick(360, 5)).action == "wait"
+    assert first.send(tick(360, 10)).symbol == SHORT
+    first, second, broker = pair()
     assert first.run(replace(tick(360), close=time(13))).stopped
     for m, c, facts in [
-        (tick(360, 1), CASH, {}), (tick(), STOP, {}), (tick(), CASH, {"settled": 0}),
+        (tick(360, 61), CASH, {}), (tick(), STOP, {}), (tick(), CASH, {"settled": 0}),
         (tick(), CASH, {"current": False}), (tick(), CASH, {"responding": False}),
         (tick(), replace(CASH, lease=False), {}), (tick(), replace(CASH, session=False), {}),
         (tick(), CASH, {"halted": True}), (tick(), CASH, {"equity": CASH.equity - CASH.daily_limit}),
@@ -349,14 +354,14 @@ def test_freshness_and_supervision_boundaries():
     assert second.send(replace(tick(60, 60), through=OPEN)).shares == 10
     first, second, broker = held()
     assert second.run(tick(), peer_age=timedelta(seconds=29)).state == "held"
-    result = second.run(tick(), peer_age=timedelta(seconds=30))
+    result = second.run(tick(), peer_age=timedelta(seconds=60))
     assert result.alarm == "lost_supervision" and result.journal.locked
     assert second.run(tick()).action == "submit"
     first, second, broker = pair()
     first.send(tick())
     broker.fill(1)
     second.send(tick(), action="cancel")
-    assert not first.run(tick(30, 29)).alarm
+    first.send(tick(30, 29), action="cancel")
     assert first.run(tick(30, 30)).alarm == "attempt_timeout"
     broker.end()
     assert second.send(tick(30, 31)).shares == 1
@@ -373,7 +378,7 @@ def test_sale_dispatch_rechecks_reservation(change):
     assert not broker.working
 
 
-def test_unconfirmed_buy_and_cancel_never_repeat():
+def test_unconfirmed_buy_and_immediate_cancel_never_repeat():
     first, second, broker = pair()
     broker.lose_reply = True
     first.send(tick())
@@ -459,3 +464,50 @@ def test_two_runners_random_interleavings(seed, monkeypatch):
                 break
     for kind in ("crash", "race", "unknown", "partial_buy", "partial_sell", "late", "replacement"):
         assert events[kind] > 0
+
+
+@pytest.mark.parametrize("partial", [True, False])
+def test_late_terminal_is_not_a_timeout(partial):
+    first, second, broker = pair()
+    first.send(tick())
+    broker.fill(4 if partial else 10)
+    if partial:
+        broker.end()
+    late = tick(30, 45)
+    missing = first.plan(late, reports=(), position=0, sellable=0)[1]
+    assert missing.alarm == "attempt_timeout" and missing.journal.locked
+    result = second.run(late)
+    assert result.state == "held" and not result.alarm and not result.journal.locked
+
+
+def test_slow_facts_do_not_postpone_a_granted_cancel():
+    first, _, broker = pair()
+    first.send(tick())
+    assert first.run(tick()).action == "write_attempt"
+    assert first.run(tick(30, 12)).action == "cancel"
+    assert broker.cancels == ["1"]
+
+
+def test_repeat_cancel_keeps_original_timeout():
+    first, second, broker = pair()
+    first.send(tick())
+    first.send(tick(), action="cancel")
+    assert second.run(tick(30, 9)).action == "wait"
+    for when in (10, 20):
+        second.send(tick(30, when), action="cancel")
+    assert broker.cancels == ["1"] * 3
+    assert first.run(tick(30, 30)).alarm == "attempt_timeout"
+
+
+@pytest.mark.parametrize("backup", [False, True])
+def test_confirmed_check_survives_missing_bars_for_holding_only(backup):
+    first, second, broker = held()
+    runner = second if backup else first
+    market = replace(tick(60, 61), through=OPEN, bars={})
+    confirmed = replace(CASH, confirmed_check=latest_check(market.now))
+    result = runner.run(market, confirmed)
+    assert result.state == "held" and not result.journal.closing
+    assert runner.plan(market, replace(confirmed, permit=False))[1].journal.closing
+    assert runner.plan(replace(tick(90, 60), through=OPEN), confirmed)[1].journal.closing
+    first, _, broker = pair()
+    assert first.run(replace(tick(60, 15), through=OPEN, bars={}), confirmed).action == "wait"
