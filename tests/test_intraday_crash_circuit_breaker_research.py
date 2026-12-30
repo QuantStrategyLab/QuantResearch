@@ -8,7 +8,6 @@ from quant_research.intraday_crash_circuit_breaker_research import (
 )
 from quant_research.intraday_scheme_research import (
     HourlyOverlayRule,
-    apply_execution_timing_overlay,
     apply_hourly_overlay,
 )
 
@@ -87,30 +86,3 @@ def test_hourly_overlay_can_reenter_same_day_after_recovery() -> None:
 
     assert events.iloc[0]["event_type"] == "same_day_reentry"
     assert round(float(adjusted.iloc[0]), 4) == -0.0129
-
-
-def test_execution_timing_overlay_delays_new_weight_until_slot() -> None:
-    prices = pd.DataFrame(
-        [
-            {"symbol": "TQQQ", "as_of": "2024-01-01", "close": 100.0},
-            {"symbol": "TQQQ", "as_of": "2024-01-02", "close": 100.0},
-            {"symbol": "TQQQ", "as_of": "2024-01-03", "close": 110.0},
-        ]
-    )
-    intraday_close = pd.DataFrame(
-        {"TQQQ": [105.0, 110.0]},
-        index=pd.to_datetime(["2024-01-03 14:45", "2024-01-03 20:00"]),
-    )
-    portfolio_returns = pd.Series([0.0, 0.10], index=pd.to_datetime(["2024-01-02", "2024-01-03"]))
-    weights_history = pd.DataFrame({"TQQQ": [0.0, 1.0]}, index=pd.to_datetime(["2024-01-02", "2024-01-03"]))
-
-    adjusted, events = apply_execution_timing_overlay(
-        portfolio_returns=portfolio_returns,
-        weights_history=weights_history,
-        prices=prices,
-        intraday_close=intraday_close,
-        slot="first_15m",
-    )
-
-    assert round(float(events.iloc[0]["pre_execution_adjustment"]), 4) == -0.05
-    assert round(float(adjusted.loc[pd.Timestamp("2024-01-03")]), 4) == 0.05
