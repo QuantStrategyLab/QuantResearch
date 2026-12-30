@@ -107,6 +107,11 @@ class Runner:
         self.store, self.broker, self.backup = store, broker, backup
         self.right = self.outcome = None
 
+    def check_repeat(self, head):
+        prior = self.store.rows[head.sequence - 1]
+        if prior.attempt == head.attempt and prior.intent == head.intent:
+            assert head.attempt == "cancel" and head.cancel_at - prior.cancel_at >= timedelta(seconds=10)
+
     def plan(self, m, c=CASH, responding=True, peer_age=timedelta(0), **facts):
         head = self.store.head
         ids = (head.intent.key,) if head.intent else ()
@@ -116,9 +121,7 @@ class Runner:
                       responding=responding, peer_age=peer_age, just_written=right)
         if result.action in ("submit", "cancel"):
             assert right == head and head.attempt == result.action
-            prior = self.store.rows[head.sequence - 1]
-            if prior.attempt == head.attempt and prior.intent == head.intent:
-                assert head.attempt == "cancel" and head.cancel_at - prior.cancel_at >= timedelta(seconds=10)
+            self.check_repeat(head)
             assert c.session and c.lease and time(9, 30) <= m.now.time() < m.close
             if result.action == "submit" and head.intent.side == "buy":
                 assert not self.backup and responding and c.permit and not head.locked

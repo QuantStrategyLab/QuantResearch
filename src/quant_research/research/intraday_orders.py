@@ -475,14 +475,16 @@ def _day_terminal(m, j, b, check, touch, report, state, entered, filled):
     return _sell(m, j, b, touch, 2)
 
 
+def _day_should_close(m, c, j, check, ready, target):
+    return j.locked or (target != j.entry.symbol if ready else check not in (None, c.confirmed_check) and m.now - check >= WINDOW)
+
+
 def _day_plan(m, c, j, b, backup, dispatch):
     check = latest_check(m.now)
     ready = check and check <= m.through <= m.now
     target = signal(m, check) if ready and not (j.locked or j.closing) else None
     touch = c.lease and c.session and time(9, 30) <= m.now.time() < m.close
-    missed = check and check != c.confirmed_check and m.now - check >= WINDOW
-    if j.entry and (j.locked or (target != j.entry.symbol if ready else missed)):
-        j = replace(j, closing=True)
+    j = replace(j, closing=j.closing or bool(j.entry and _day_should_close(m, c, j, check, ready, target)))
     if not b.current:
         return Step("review", "alarm", "broker_unavailable", j, alarm="broker_unavailable")
     if not j.entry or (dispatch and not j.final and j.attempt == "submit"):
