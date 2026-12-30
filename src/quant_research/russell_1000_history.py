@@ -2,35 +2,26 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from html import unescape
 from html.parser import HTMLParser
 from types import MappingProxyType
 from zoneinfo import ZoneInfo
-import csv
 import hashlib
-import io
 import json
 import re
 import ssl
 import time
 import xml.etree.ElementTree as ET
-from pathlib import Path
 from typing import Iterable
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import pandas as pd
 
-from .pipelines.russell_1000_multi_factor_defensive_snapshot import read_table, write_table
-
-SNAPSHOT_FILENAME_DATE_RE = re.compile(r"(?P<date>\d{4}-\d{2}-\d{2})")
 UNIVERSE_HISTORY_COLUMNS = ("symbol", "sector", "start_date", "end_date")
 ISHARES_IWB_PRODUCT_URL = "https://www.ishares.com/us/products/239707/ishares-russell-1000-etf"
-ISHARES_IWB_HOLDINGS_CSV_URL = (
-    f"{ISHARES_IWB_PRODUCT_URL}/1467271812596.ajax?fileType=csv&fileName=IWB_holdings&dataType=fund"
-)
 ISHARES_IWB_HOLDINGS_JSON_URL_TEMPLATE = (
     f"{ISHARES_IWB_PRODUCT_URL}/1467271812596.ajax?fileType=json&tab=all&asOfDate={{as_of_date}}"
 )
@@ -71,19 +62,10 @@ ISHARES_SNAPSHOT_OPTIONAL_COLUMN_SOURCES = (
     ("Market Currency", "market_currency"),
 )
 ISHARES_SNAPSHOT_NUMERIC_COLUMNS = ("market_value", "weight", "notional_value", "shares", "price")
-WAYBACK_CDX_API_URL = "https://web.archive.org/cdx/search/cdx"
 DEFAULT_HTTP_USER_AGENT = "Mozilla/5.0 (compatible; QuantResearch/0.1.0)"
 
 
-def parse_snapshot_date_from_path(path: str | Path) -> pd.Timestamp:
-    path_text = str(path)
-    match = SNAPSHOT_FILENAME_DATE_RE.search(path_text)
-    if match is None:
-        raise ValueError(f"Could not infer snapshot date from filename: {path_text}")
-    return pd.Timestamp(match.group("date")).normalize()
-
-
-def _normalize_snapshot_frame(snapshot, *, snapshot_date: pd.Timestamp) -> pd.DataFrame:
+def _normalize_snapshot_frame(snapshot) -> pd.DataFrame:
     frame = pd.DataFrame(snapshot).copy()
     required = {"symbol", "sector"}
     missing = required - set(frame.columns)
@@ -93,36 +75,27 @@ def _normalize_snapshot_frame(snapshot, *, snapshot_date: pd.Timestamp) -> pd.Da
 
     frame["symbol"] = frame["symbol"].astype(str).str.upper().str.strip()
     frame["sector"] = frame["sector"].fillna("unknown").astype(str).str.strip().replace("", "unknown")
-    frame["snapshot_date"] = pd.Timestamp(snapshot_date).normalize()
-    return frame.loc[:, ["symbol", "sector", "snapshot_date"]].drop_duplicates(subset=["symbol"], keep="last")
+    return frame.loc[:, ["symbol", "sector"]].drop_duplicates(subset=["symbol"], keep="last")
 
 
 def build_interval_universe_history(snapshot_tables: list[tuple[pd.Timestamp, pd.DataFrame]]) -> pd.DataFrame:
     if not snapshot_tables:
         raise ValueError("snapshot_tables must not be empty")
 
-    normalized = [
-        (
-            pd.Timestamp(snapshot_date).normalize(),
-            _normalize_snapshot_frame(frame, snapshot_date=pd.Timestamp(snapshot_date).normalize()),
-        )
-        for snapshot_date, frame in snapshot_tables
-    ]
+    normalized = []
+    for snapshot_date, frame in snapshot_tables:
+        day = pd.Timestamp(snapshot_date).normalize()
+        normalized.append((day, _normalize_snapshot_frame(frame)))
     normalized.sort(key=lambda item: item[0])
 
-    rows: list[dict[str, object]] = []
+    rows = []
     for index, (snapshot_date, frame) in enumerate(normalized):
         next_snapshot_date = normalized[index + 1][0] if index + 1 < len(normalized) else None
         end_date = next_snapshot_date - pd.Timedelta(days=1) if next_snapshot_date is not None else pd.NaT
-        for row in frame.itertuples(index=False):
-            rows.append(
-                {
-                    "symbol": row.symbol,
-                    "sector": row.sector,
-                    "start_date": snapshot_date,
-                    "end_date": end_date,
-                }
-            )
+        rows.extend(
+            {"symbol": row.symbol, "sector": row.sector, "start_date": snapshot_date, "end_date": end_date}
+            for row in frame.itertuples(index=False)
+        )
 
     history = pd.DataFrame(rows)
     return history.loc[:, UNIVERSE_HISTORY_COLUMNS].sort_values(["symbol", "start_date"]).reset_index(drop=True)
@@ -130,7 +103,7 @@ def build_interval_universe_history(snapshot_tables: list[tuple[pd.Timestamp, pd
 
 def backfill_universe_history_start(history, backfill_start_date) -> pd.DataFrame:
     frame = pd.DataFrame(history).copy()
-    required = {"symbol", "sector", "start_date", "end_date"}
+    required = set(UNIVERSE_HISTORY_COLUMNS)
     missing = required - set(frame.columns)
     if missing:
         missing_text = ", ".join(sorted(missing))
@@ -138,8 +111,8 @@ def backfill_universe_history_start(history, backfill_start_date) -> pd.DataFram
     if frame.empty:
         raise ValueError("history must not be empty")
 
-    frame["start_date"] = pd.to_datetime(frame["start_date"]).dt.tz_localize(None).dt.normalize()
-    frame["end_date"] = pd.to_datetime(frame["end_date"]).dt.tz_localize(None).dt.normalize()
+    for column in ("start_date", "end_date"):
+        frame[column] = pd.to_datetime(frame[column]).dt.tz_localize(None).dt.normalize()
 
     earliest_start = frame["start_date"].min()
     if pd.isna(earliest_start):
@@ -151,31 +124,6 @@ def backfill_universe_history_start(history, backfill_start_date) -> pd.DataFram
 
     frame.loc[frame["start_date"] == earliest_start, "start_date"] = backfill_start
     return frame.loc[:, UNIVERSE_HISTORY_COLUMNS].sort_values(["symbol", "start_date"]).reset_index(drop=True)
-
-
-def load_snapshot_tables_from_directory(input_dir: str | Path) -> list[tuple[pd.Timestamp, pd.DataFrame]]:
-    root = Path(str(input_dir or "").strip())
-    if not str(root):
-        raise EnvironmentError("input_dir is required")
-    if not root.exists():
-        raise FileNotFoundError(f"input_dir not found: {root}")
-
-    snapshot_tables: list[tuple[pd.Timestamp, pd.DataFrame]] = []
-    for path in sorted(root.iterdir()):
-        if not path.is_file():
-            continue
-        if path.suffix.lower() not in {".csv", ".json", ".jsonl", ".parquet"}:
-            continue
-        snapshot_date = parse_snapshot_date_from_path(path)
-        snapshot_tables.append((snapshot_date, read_table(path)))
-
-    if not snapshot_tables:
-        raise RuntimeError(f"No supported snapshot files found in {root}")
-    return snapshot_tables
-
-
-def build_interval_universe_history_from_directory(input_dir: str | Path) -> pd.DataFrame:
-    return build_interval_universe_history(load_snapshot_tables_from_directory(input_dir))
 
 
 def _build_ssl_context() -> ssl.SSLContext:
@@ -201,18 +149,17 @@ def _fetch_text(
             "Accept": "*/*",
         },
     )
-    errors: list[str] = []
-    for attempt in range(max(int(attempts), 1)):
+    remaining = max(int(attempts), 1)
+    while True:
         try:
             with urlopen(request, timeout=timeout, context=_build_ssl_context()) as response:
                 encoding = response.headers.get_content_charset() or "utf-8"
                 return response.read().decode(encoding, errors="replace")
-        except OSError as exc:
-            errors.append(f"{type(exc).__name__}: {exc}")
-            if attempt + 1 >= max(int(attempts), 1):
+        except OSError:
+            remaining -= 1
+            if not remaining:
                 raise
             time.sleep(max(float(retry_sleep_seconds), 0.0))
-    raise RuntimeError(f"Could not fetch {url}: {'; '.join(errors)}")
 
 
 def _fetch_first_available_text(
@@ -244,17 +191,12 @@ def _finalize_ishares_holdings_snapshot_frame(frame) -> pd.DataFrame:
     if "Ticker" not in normalized.columns or "Sector" not in normalized.columns:
         raise ValueError("holdings frame missing required columns: Ticker, Sector")
 
-    normalized["Ticker"] = normalized["Ticker"].astype(str).str.strip().str.strip('"').str.upper()
-    normalized["Sector"] = normalized["Sector"].astype(str).str.strip().str.strip('"')
-    if "Asset Class" in normalized.columns:
-        normalized["Asset Class"] = normalized["Asset Class"].astype(str).str.strip().str.strip('"')
-    else:
-        normalized["Asset Class"] = "Equity"
-
-    if "Name" in normalized.columns:
-        normalized["Name"] = normalized["Name"].astype(str).str.strip().str.strip('"')
-    else:
-        normalized["Name"] = ""
+    for column, default in (("Asset Class", "Equity"), ("Name", "")):
+        if column not in normalized.columns:
+            normalized[column] = default
+    for column in ("Ticker", "Sector", "Asset Class", "Name"):
+        normalized[column] = normalized[column].astype(str).str.strip().str.strip('"')
+    normalized["Ticker"] = normalized["Ticker"].str.upper()
 
     normalized = normalized.loc[
         normalized["Ticker"].ne("")
@@ -284,93 +226,30 @@ def _finalize_ishares_holdings_snapshot_frame(frame) -> pd.DataFrame:
     return snapshot.sort_values("symbol").reset_index(drop=True)
 
 
-def parse_ishares_holdings_snapshot(csv_text: str) -> tuple[pd.Timestamp, pd.DataFrame]:
-    if not str(csv_text or "").strip():
-        raise ValueError("csv_text must not be empty")
-
-    rows = list(csv.reader(io.StringIO(str(csv_text).lstrip("\ufeff"))))
-    as_of_date = None
-    for row in rows[:25]:
-        if len(row) >= 2 and row[0].strip() == "Fund Holdings as of":
-            as_of_date = pd.Timestamp(row[1].strip().strip('"')).normalize()
-            break
-    if as_of_date is None:
-        raise ValueError("Could not find 'Fund Holdings as of' row in holdings file")
-
-    header_idx = None
-    for index, row in enumerate(rows):
-        normalized = [cell.strip() for cell in row]
-        if normalized and normalized[0] == "Ticker" and "Sector" in normalized:
-            header_idx = index
-            header = normalized
-            break
-    if header_idx is None:
-        raise ValueError("Could not find holdings table header")
-
-    holdings_rows = rows[header_idx + 1 :]
-    frame = pd.DataFrame(holdings_rows, columns=header)
-    frame.columns = [str(column).strip() for column in frame.columns]
-    return as_of_date, _finalize_ishares_holdings_snapshot_frame(frame)
+def _holdings_json(json_text: str, endpoint: str) -> dict:
+    if not str(json_text or "").strip():
+        raise ValueError("json_text must not be empty")
+    payload = str(json_text).lstrip("\ufeff").strip()
+    if payload.startswith("<"):
+        raise ValueError(f"{endpoint} endpoint returned HTML instead of JSON")
+    return json.loads(payload)
 
 
 def parse_ishares_holdings_json_snapshot(json_text: str, *, as_of_date) -> tuple[pd.Timestamp, pd.DataFrame]:
-    if not str(json_text or "").strip():
-        raise ValueError("json_text must not be empty")
-
-    payload_text = str(json_text).lstrip("\ufeff").strip()
-    if payload_text.startswith("<"):
-        raise ValueError("iShares JSON endpoint returned HTML instead of JSON")
-
-    payload = json.loads(payload_text)
+    payload = _holdings_json(json_text, "iShares JSON")
     rows = payload.get("aaData")
     if not isinstance(rows, list):
         raise ValueError("JSON payload missing aaData list")
 
-    frame = pd.DataFrame(
-        [
-            {
-                "Ticker": row[0] if len(row) > 0 else "",
-                "Name": row[1] if len(row) > 1 else "",
-                "Sector": row[2] if len(row) > 2 else "",
-                "Asset Class": row[3] if len(row) > 3 else "",
-                "Market Value": row[4] if len(row) > 4 else "",
-                "Weight (%)": row[5] if len(row) > 5 else "",
-                "Notional Value": row[6] if len(row) > 6 else "",
-                "Shares": row[7] if len(row) > 7 else "",
-                "CUSIP": row[8] if len(row) > 8 else "",
-                "ISIN": row[9] if len(row) > 9 else "",
-                "SEDOL": row[10] if len(row) > 10 else "",
-                "Price": row[11] if len(row) > 11 else "",
-                "Location": row[12] if len(row) > 12 else "",
-                "Exchange": row[13] if len(row) > 13 else "",
-                "Currency": row[14] if len(row) > 14 else "",
-                "Market Currency": row[16] if len(row) > 16 else "",
-            }
-            for row in rows
-            if isinstance(row, list)
-        ]
+    # Position 15 is unused. Market currency is at position 16.
+    columns = (
+        "Ticker", "Name", "Sector", "Asset Class", "Market Value", "Weight (%)", "Notional Value",
+        "Shares", "CUSIP", "ISIN", "SEDOL", "Price", "Location", "Exchange", "Currency", None, "Market Currency",
     )
-    if frame.empty:
-        frame = pd.DataFrame(
-            columns=[
-                "Ticker",
-                "Name",
-                "Sector",
-                "Asset Class",
-                "Market Value",
-                "Weight (%)",
-                "Notional Value",
-                "Shares",
-                "CUSIP",
-                "ISIN",
-                "SEDOL",
-                "Price",
-                "Location",
-                "Exchange",
-                "Currency",
-                "Market Currency",
-            ]
-        )
+    frame = pd.DataFrame(
+        [{key: _value_at(row, i) for i, key in enumerate(columns) if key} for row in rows if isinstance(row, list)],
+        columns=[key for key in columns if key],
+    )
     return pd.Timestamp(as_of_date).normalize(), _finalize_ishares_holdings_snapshot_frame(frame)
 
 
@@ -387,12 +266,10 @@ def _blackrock_data_point_values(data_points: dict, name: str) -> list:
     data_point = data_points.get(name) if isinstance(data_points, dict) else None
     if not isinstance(data_point, dict):
         return []
-    values = data_point.get("value")
-    if isinstance(values, list):
-        return values
-    formatted_values = data_point.get("formattedValue")
-    if isinstance(formatted_values, list):
-        return formatted_values
+    for key in ("value", "formattedValue"):
+        values = data_point.get(key)
+        if isinstance(values, list):
+            return values
     return []
 
 
@@ -426,67 +303,46 @@ def parse_blackrock_product_data_holdings_snapshot(
     *,
     requested_as_of_date=None,
 ) -> tuple[pd.Timestamp, pd.DataFrame]:
-    if not str(json_text or "").strip():
-        raise ValueError("json_text must not be empty")
-
-    payload_text = str(json_text).lstrip("\ufeff").strip()
-    if payload_text.startswith("<"):
-        raise ValueError("BlackRock product data endpoint returned HTML instead of JSON")
-
-    payload = json.loads(payload_text)
+    payload = _holdings_json(json_text, "BlackRock product data")
     try:
         data_points = payload["componentsByNameMap"]["holdings"]["containersByNameMap"]["all"]["dataPointsByNameMap"]
     except (KeyError, TypeError) as exc:
         raise ValueError("BlackRock product data payload missing holdings data points") from exc
 
-    as_of_value = (data_points.get("asOfDate") or {}).get("value") or (data_points.get("asOfDate") or {}).get(
-        "formattedValue"
+    as_of = data_points.get("asOfDate") or {}
+    as_of_date = _parse_blackrock_product_data_date(
+        as_of.get("value") or as_of.get("formattedValue") or requested_as_of_date
     )
-    as_of_date = _parse_blackrock_product_data_date(as_of_value or requested_as_of_date)
 
     tickers = _blackrock_data_point_values(data_points, "ticker")
     if not tickers:
         raise ValueError("BlackRock product data holdings payload contained no tickers")
 
-    issue_names = _blackrock_data_point_values(data_points, "issueName")
-    sectors = _blackrock_data_point_values(data_points, "sectorName")
-    asset_classes = _blackrock_data_point_values(data_points, "assetClass")
-    market_values = _first_blackrock_data_point_values(data_points, "marketValue", "ceMarketValue")
-    weights = _first_blackrock_data_point_values(data_points, "holdingPercent", "marketWeight", "notionalWeight")
-    notional_values = _first_blackrock_data_point_values(data_points, "notionalValue", "ceNotionalValue")
-    shares = _blackrock_data_point_values(data_points, "unitsHeld")
-    cusips = _blackrock_data_point_values(data_points, "cusip")
-    isins = _blackrock_data_point_values(data_points, "isin")
-    sedols = _blackrock_data_point_values(data_points, "sedol")
-    prices = _blackrock_data_point_values(data_points, "unitPrice")
-    countries = _blackrock_data_point_values(data_points, "countryOfRisk")
-    exchanges = _blackrock_data_point_values(data_points, "exchange")
     currencies = _blackrock_data_point_values(data_points, "currencyCode")
-
-    frame = pd.DataFrame(
-        [
-            {
-                "Ticker": _value_at(tickers, index),
-                "Name": _value_at(issue_names, index),
-                "Sector": _value_at(sectors, index),
-                "Asset Class": _value_at(asset_classes, index) or "Equity",
-                "Market Value": _value_at(market_values, index),
-                "Weight (%)": _value_at(weights, index),
-                "Notional Value": _value_at(notional_values, index),
-                "Shares": _value_at(shares, index),
-                "CUSIP": _value_at(cusips, index),
-                "ISIN": _value_at(isins, index),
-                "SEDOL": _value_at(sedols, index),
-                "Price": _value_at(prices, index),
-                "Location": _value_at(countries, index),
-                "Exchange": _value_at(exchanges, index),
-                "Currency": _value_at(currencies, index),
-                "Market Currency": _value_at(currencies, index),
-            }
-            for index in range(len(tickers))
-        ]
-    )
-    snapshot = _finalize_ishares_holdings_snapshot_frame(frame)
+    columns = {
+        "Ticker": tickers,
+        "Name": _blackrock_data_point_values(data_points, "issueName"),
+        "Sector": _blackrock_data_point_values(data_points, "sectorName"),
+        "Asset Class": _blackrock_data_point_values(data_points, "assetClass"),
+        "Market Value": _first_blackrock_data_point_values(data_points, "marketValue", "ceMarketValue"),
+        "Weight (%)": _first_blackrock_data_point_values(data_points, "holdingPercent", "marketWeight", "notionalWeight"),
+        "Notional Value": _first_blackrock_data_point_values(data_points, "notionalValue", "ceNotionalValue"),
+        "Shares": _blackrock_data_point_values(data_points, "unitsHeld"),
+        "CUSIP": _blackrock_data_point_values(data_points, "cusip"),
+        "ISIN": _blackrock_data_point_values(data_points, "isin"),
+        "SEDOL": _blackrock_data_point_values(data_points, "sedol"),
+        "Price": _blackrock_data_point_values(data_points, "unitPrice"),
+        "Location": _blackrock_data_point_values(data_points, "countryOfRisk"),
+        "Exchange": _blackrock_data_point_values(data_points, "exchange"),
+        "Currency": currencies,
+        "Market Currency": currencies,
+    }
+    rows = []
+    for i in range(len(tickers)):
+        row = {key: _value_at(values, i) for key, values in columns.items()}
+        row["Asset Class"] = row["Asset Class"] or "Equity"
+        rows.append(row)
+    snapshot = _finalize_ishares_holdings_snapshot_frame(rows)
     if snapshot.empty:
         raise ValueError("BlackRock product data holdings snapshot was empty after normalization")
     if not _has_positive_finite_metric(snapshot, "market_value") and {"shares", "price"} <= set(snapshot.columns):
@@ -706,29 +562,25 @@ def resolve_iwb_holdings_snapshot(
     source_order: tuple[str, ...] = DEFAULT_IWB_HOLDINGS_SOURCE_ORDER,
 ) -> dict[str, object]:
     source_specs = {
-        BLACKROCK_PRODUCT_DATA_HOLDINGS_SOURCE_KIND: {
-            "download_fn": download_blackrock_product_data_holdings_snapshot_for_date,
-            "source_url_fn": build_blackrock_product_data_holdings_url,
-            "holdings_url_template": None,
-        },
-        ISHARES_OFFICIAL_JSON_SOURCE_KIND: {
-            "download_fn": download_ishares_holdings_snapshot_for_date,
-            "source_url_fn": build_ishares_holdings_json_url,
-            "holdings_url_template": holdings_url_template,
-        },
+        BLACKROCK_PRODUCT_DATA_HOLDINGS_SOURCE_KIND: (
+            download_blackrock_product_data_holdings_snapshot_for_date, build_blackrock_product_data_holdings_url, None,
+        ),
+        ISHARES_OFFICIAL_JSON_SOURCE_KIND: (
+            download_ishares_holdings_snapshot_for_date, build_ishares_holdings_json_url, holdings_url_template,
+        ),
     }
     errors: list[str] = []
     for source_kind in source_order:
         if source_kind not in source_specs:
             raise ValueError(f"unsupported IWB holdings source: {source_kind}")
-        source = source_specs[source_kind]
+        download, source_url, template = source_specs[source_kind]
         try:
             return resolve_ishares_holdings_snapshot(
                 requested_date,
                 max_lookback_days=max_lookback_days,
-                holdings_url_template=source["holdings_url_template"],
-                download_fn=source["download_fn"],
-                source_url_fn=source["source_url_fn"],
+                holdings_url_template=template,
+                download_fn=download,
+                source_url_fn=source_url,
                 source_kind=source_kind,
             )
         except RuntimeError as exc:
@@ -748,7 +600,7 @@ def download_ishares_historical_universe_snapshots(
     max_lookback_days: int = 7,
     holdings_url_template: str = ISHARES_IWB_HOLDINGS_JSON_URL_TEMPLATE,
 ) -> tuple[list[tuple[pd.Timestamp, pd.DataFrame]], pd.DataFrame]:
-    records: list[dict[str, object]] = []
+    by_date: dict[pd.Timestamp, dict[str, object]] = {}
     for requested_date in build_monthly_snapshot_request_dates(start_date, end_date):
         record = resolve_iwb_holdings_snapshot(
             requested_date,
@@ -756,127 +608,24 @@ def download_ishares_historical_universe_snapshots(
             holdings_url_template=holdings_url_template,
         )
         record["row_count"] = int(len(record["snapshot"]))
-        records.append(record)
+        by_date[pd.Timestamp(record["as_of_date"]).normalize()] = record
 
-    if not records:
+    if not by_date:
         raise RuntimeError("No iShares Russell 1000 historical holdings snapshots were downloaded")
 
-    deduped_by_date: dict[pd.Timestamp, dict[str, object]] = {}
-    for record in records:
-        deduped_by_date[pd.Timestamp(record["as_of_date"]).normalize()] = record
-
-    ordered_records = [deduped_by_date[key] for key in sorted(deduped_by_date)]
-    snapshots = [(pd.Timestamp(record["as_of_date"]).normalize(), record["snapshot"]) for record in ordered_records]
+    ordered = sorted(by_date.items())
+    snapshots = [(day, record["snapshot"]) for day, record in ordered]
     metadata = pd.DataFrame(
         [
             {
                 "requested_date": pd.Timestamp(record["requested_date"]).normalize(),
-                "as_of_date": pd.Timestamp(record["as_of_date"]).normalize(),
+                "as_of_date": day,
                 "source_kind": record["source_kind"],
                 "lookback_days": int(record["lookback_days"]),
                 "source_url": record["source_url"],
                 "row_count": int(record["row_count"]),
             }
-            for record in ordered_records
-        ]
-    )
-    return snapshots, metadata
-
-
-def list_wayback_timestamps(
-    url: str,
-    *,
-    from_year: int = 2020,
-    to_year: int | None = None,
-    limit: int = 200,
-) -> list[str]:
-    to_year = to_year or pd.Timestamp.now(tz="UTC").year
-    quoted_url = quote(url, safe="")
-    cdx_url = (
-        f"{WAYBACK_CDX_API_URL}?url={quoted_url}"
-        "&output=json"
-        "&fl=timestamp"
-        "&filter=statuscode:200"
-        f"&from={int(from_year)}"
-        f"&to={int(to_year)}"
-        f"&limit={int(limit)}"
-    )
-    payload = _fetch_text(cdx_url, timeout=120)
-    rows = json.loads(payload)
-    return [str(row[0]).strip() for row in rows[1:] if row]
-
-
-def build_wayback_snapshot_url(timestamp: str, *, holdings_url: str = ISHARES_IWB_HOLDINGS_CSV_URL) -> str:
-    return f"https://web.archive.org/web/{timestamp}id_/{holdings_url}"
-
-
-def download_ishares_holdings_snapshot(url: str) -> tuple[pd.Timestamp, pd.DataFrame]:
-    return parse_ishares_holdings_snapshot(_fetch_text(url))
-
-
-def download_ishares_universe_snapshots(
-    *,
-    holdings_url: str = ISHARES_IWB_HOLDINGS_CSV_URL,
-    from_year: int = 2020,
-    to_year: int | None = None,
-    include_live: bool = True,
-) -> tuple[list[tuple[pd.Timestamp, pd.DataFrame]], pd.DataFrame]:
-    records: list[dict[str, object]] = []
-
-    for timestamp in list_wayback_timestamps(holdings_url, from_year=from_year, to_year=to_year):
-        source_url = build_wayback_snapshot_url(timestamp, holdings_url=holdings_url)
-        as_of_date, snapshot = download_ishares_holdings_snapshot(source_url)
-        records.append(
-            {
-                "as_of_date": as_of_date,
-                "source_kind": "wayback",
-                "capture_timestamp": timestamp,
-                "source_url": source_url,
-                "row_count": int(len(snapshot)),
-                "snapshot": snapshot,
-            }
-        )
-
-    if include_live:
-        as_of_date, snapshot = download_ishares_holdings_snapshot(holdings_url)
-        records.append(
-            {
-                "as_of_date": as_of_date,
-                "source_kind": "live",
-                "capture_timestamp": "",
-                "source_url": holdings_url,
-                "row_count": int(len(snapshot)),
-                "snapshot": snapshot,
-            }
-        )
-
-    if not records:
-        raise RuntimeError("No iShares Russell 1000 holdings snapshots were downloaded")
-
-    records.sort(
-        key=lambda item: (
-            pd.Timestamp(item["as_of_date"]),
-            1 if item["source_kind"] == "live" else 0,
-            str(item["capture_timestamp"]),
-        )
-    )
-
-    deduped_by_date: dict[pd.Timestamp, dict[str, object]] = {}
-    for record in records:
-        deduped_by_date[pd.Timestamp(record["as_of_date"]).normalize()] = record
-
-    ordered_records = [deduped_by_date[key] for key in sorted(deduped_by_date)]
-    snapshots = [(pd.Timestamp(record["as_of_date"]).normalize(), record["snapshot"]) for record in ordered_records]
-    metadata = pd.DataFrame(
-        [
-            {
-                "as_of_date": pd.Timestamp(record["as_of_date"]).normalize(),
-                "source_kind": record["source_kind"],
-                "capture_timestamp": record["capture_timestamp"],
-                "source_url": record["source_url"],
-                "row_count": record["row_count"],
-            }
-            for record in ordered_records
+            for day, record in ordered
         ]
     )
     return snapshots, metadata
@@ -897,21 +646,25 @@ def build_symbol_alias_candidates(
     if not snapshot_tables:
         raise ValueError("snapshot_tables must not be empty")
 
-    records: list[dict[str, object]] = []
-    token_to_indices: dict[str, list[int]] = defaultdict(list)
+    # Join rows through shared security identifiers, never through a ticker alone.
+    records: list[tuple[str, pd.Timestamp]] = []
+    first_by_token: dict[str, int] = {}
+    parents: list[int] = []
+
+    def find(index: int) -> int:
+        while parents[index] != index:
+            parents[index] = parents[parents[index]]
+            index = parents[index]
+        return index
 
     for snapshot_date, snapshot in snapshot_tables:
         frame = pd.DataFrame(snapshot).copy()
         if "symbol" not in frame.columns:
             raise ValueError("snapshot missing required columns: symbol")
         frame["symbol"] = frame["symbol"].astype(str).str.upper().str.strip()
-        if "name" not in frame.columns:
-            frame["name"] = ""
-        frame["name"] = frame["name"].fillna("").astype(str).str.strip()
-        for column in ISHARES_SNAPSHOT_IDENTIFIER_COLUMNS:
-            if column not in frame.columns:
-                frame[column] = pd.NA
-
+        # Keep the source name conversion: nullable extension types can reject the fill value.
+        if "name" in frame.columns:
+            frame["name"] = frame["name"].fillna("").astype(str).str.strip()
         normalized_date = pd.Timestamp(snapshot_date).normalize()
         for row in frame.itertuples(index=False):
             tokens = [
@@ -921,96 +674,34 @@ def build_symbol_alias_candidates(
             ]
             if not tokens:
                 continue
-            record_index = len(records)
-            records.append(
-                {
-                    "snapshot_date": normalized_date,
-                    "symbol": str(getattr(row, "symbol", "")).strip().upper(),
-                    "name": str(getattr(row, "name", "")).strip(),
-                    "tokens": tokens,
-                }
-            )
+            index = len(records)
+            records.append((str(row.symbol).strip().upper(), normalized_date))
+            parents.append(index)
             for token in tokens:
-                token_to_indices[token].append(record_index)
+                first = first_by_token.setdefault(token, index)
+                parents[find(index)] = find(first)
 
-    if not records:
-        return {}
+    components: dict[int, dict[str, tuple[pd.Timestamp, pd.Timestamp]]] = defaultdict(dict)
+    for index, (symbol, day) in enumerate(records):
+        dates = components[find(index)]
+        first, last = dates.get(symbol, (day, day))
+        dates[symbol] = min(first, day), max(last, day)
 
-    parents = list(range(len(records)))
-
-    def find(index: int) -> int:
-        while parents[index] != index:
-            parents[index] = parents[parents[index]]
-            index = parents[index]
-        return index
-
-    def union(left: int, right: int) -> None:
-        left_root = find(left)
-        right_root = find(right)
-        if left_root != right_root:
-            parents[right_root] = left_root
-
-    for indices in token_to_indices.values():
-        if len(indices) <= 1:
-            continue
-        base = indices[0]
-        for other in indices[1:]:
-            union(base, other)
-
-    components: dict[int, list[dict[str, object]]] = defaultdict(list)
-    for index, record in enumerate(records):
-        components[find(index)].append(record)
-
-    alias_candidates: dict[str, list[str]] = {}
-    for component_records in components.values():
-        symbol_stats: dict[str, dict[str, object]] = {}
-        for record in component_records:
-            symbol = str(record["symbol"]).strip().upper()
-            snapshot_date = pd.Timestamp(record["snapshot_date"]).normalize()
-            stats = symbol_stats.setdefault(
-                symbol,
-                {
-                    "first_seen": snapshot_date,
-                    "last_seen": snapshot_date,
-                },
-            )
-            stats["first_seen"] = min(pd.Timestamp(stats["first_seen"]).normalize(), snapshot_date)
-            stats["last_seen"] = max(pd.Timestamp(stats["last_seen"]).normalize(), snapshot_date)
-
-        ordered_symbols = [
-            symbol
-            for symbol, _stats in sorted(
-                symbol_stats.items(),
-                key=lambda item: (
-                    -pd.Timestamp(item[1]["last_seen"]).value,
-                    -pd.Timestamp(item[1]["first_seen"]).value,
-                    item[0],
-                ),
-            )
-        ]
-        if len(ordered_symbols) <= 1:
-            continue
-        for original_symbol in ordered_symbols:
-            alias_candidates[original_symbol] = ordered_symbols.copy()
-
+    alias_candidates = {}
+    for dates in components.values():
+        ordered = sorted(dates, key=lambda symbol: (-dates[symbol][1].value, -dates[symbol][0].value, symbol))
+        if len(ordered) > 1:
+            for symbol in ordered:
+                alias_candidates[symbol] = ordered.copy()
     return alias_candidates
 
 
-def build_symbol_alias_candidates_from_directory(input_dir: str | Path) -> dict[str, list[str]]:
-    return build_symbol_alias_candidates(load_snapshot_tables_from_directory(input_dir))
-
-
 def build_symbol_alias_table(symbol_aliases: dict[str, list[str]]) -> pd.DataFrame:
-    rows: list[dict[str, object]] = []
-    for symbol in sorted(symbol_aliases):
-        for priority, candidate in enumerate(symbol_aliases[symbol], start=1):
-            rows.append(
-                {
-                    "symbol": symbol,
-                    "download_candidate": candidate,
-                    "priority": priority,
-                }
-            )
+    rows = [
+        (symbol, candidate, priority)
+        for symbol in sorted(symbol_aliases)
+        for priority, candidate in enumerate(symbol_aliases[symbol], start=1)
+    ]
     return pd.DataFrame(rows, columns=["symbol", "download_candidate", "priority"])
 
 
@@ -1029,10 +720,6 @@ def collect_symbol_universe(
         if symbol and symbol not in symbols:
             symbols.append(symbol)
     return symbols
-
-
-def write_interval_universe_history(history: pd.DataFrame, output_path: str | Path) -> None:
-    write_table(history, output_path)
 
 
 # --- Offline IWB SEC N-PORT filing-index/XML adapter (path B preparation) ---
@@ -1253,28 +940,17 @@ def _iwb_sec_find_all(root: ET.Element, local_name: str) -> list[ET.Element]:
 
 
 def _iwb_sec_direct_children(parent: ET.Element, local_name: str) -> list[ET.Element]:
-    return [child for child in list(parent) if _iwb_sec_local_name(child.tag) == local_name]
+    return [child for child in parent if _iwb_sec_local_name(child.tag) == local_name]
 
 
-def _iwb_sec_require_exact_one_direct_child(parent: ET.Element, local_name: str) -> ET.Element:
-    nodes = _iwb_sec_direct_children(parent, local_name)
+def _iwb_sec_require_container(parent: ET.Element, local_name: str, *, direct: bool = True) -> ET.Element:
+    nodes = _iwb_sec_direct_children(parent, local_name) if direct else _iwb_sec_find_all(parent, local_name)
     if not nodes:
         _iwb_sec_fail(f"N-PORT XML missing {local_name}")
     if len(nodes) != 1:
         _iwb_sec_fail(f"N-PORT XML duplicate structural container: {local_name}")
-    # Reject the same container also nested elsewhere under this parent.
-    nested = _iwb_sec_find_all(parent, local_name)
-    if len(nested) != 1:
+    if direct and len(_iwb_sec_find_all(parent, local_name)) != 1:
         _iwb_sec_fail(f"N-PORT XML misplaced or nested structural container: {local_name}")
-    return nodes[0]
-
-
-def _iwb_sec_require_exact_one_container(root: ET.Element, local_name: str) -> ET.Element:
-    nodes = _iwb_sec_find_all(root, local_name)
-    if not nodes:
-        _iwb_sec_fail(f"N-PORT XML missing {local_name}")
-    if len(nodes) != 1:
-        _iwb_sec_fail(f"N-PORT XML duplicate structural container: {local_name}")
     return nodes[0]
 
 
@@ -1795,7 +1471,7 @@ def _iwb_sec_optional_bounded_lexical_text(
 def _iwb_sec_qualified_other_identifiers(identifiers: ET.Element | None) -> tuple[IwbSecOtherIdentifierRecord, ...]:
     if identifiers is None:
         return ()
-    if len(list(identifiers)) > IWB_SEC_IDENTIFIER_MAX_COUNT:
+    if len(identifiers) > IWB_SEC_IDENTIFIER_MAX_COUNT:
         _iwb_sec_fail("N-PORT identifier count exceeds official schema maximum")
     nodes = _iwb_sec_direct_children(identifiers, "other")
     if len(nodes) != len(_iwb_sec_find_all(identifiers, "other")):
@@ -1817,12 +1493,67 @@ def _iwb_sec_qualified_other_identifiers(identifiers: ET.Element | None) -> tupl
     return tuple(result)
 
 
+def _iwb_sec_holding_tickers(holding: ET.Element, identifiers: ET.Element | None) -> list[str]:
+    # Visit identifier tickers first. The holding search can encounter their containers again.
+    nodes = (
+        node
+        for root in (identifiers, holding) if root is not None
+        for parent in [*_iwb_sec_find_all(root, "tickers"), root]
+        for node in _iwb_sec_direct_children(parent, "ticker")
+    )
+    values = (_iwb_sec_identifier_value(node) for node in dict.fromkeys(nodes))
+    return list(dict.fromkeys(text.upper() for text in values if text))
+
+
+def _iwb_sec_asset_issues(name: str, asset_cat: str | None, cusip: str | None, isin: str | None) -> Iterable[str]:
+    asset_upper = (asset_cat or "").strip().upper()
+    name_upper = name.upper()
+    if not asset_upper:
+        yield "missing_asset_cat"
+    elif asset_upper in IWB_SEC_NON_EQUITY_ASSET_HINTS or asset_upper not in IWB_SEC_EQUITY_ASSET_CATS:
+        yield f"non_equity_or_unsupported_asset_cat:{asset_upper}"
+    # Conservative identity qualification: a declared ticker plus issuer/title
+    # or opaque other ID does not supply security-code evidence for an equity.
+    if asset_upper in IWB_SEC_EQUITY_ASSET_CATS and not (
+        _iwb_sec_has_security_identifier_evidence(cusip) or _iwb_sec_has_security_identifier_evidence(isin)
+    ):
+        yield "security_identifier_evidence_not_supplied"
+    if "CONTINGENT" in name_upper:
+        yield "contingent_consideration_unresolved"
+    if "SPINOFF" in name_upper or "SPIN-OFF" in name_upper:
+        yield "spinoff_unresolved"
+    if "CASH" in name_upper and asset_upper in {"CASH", "STIV"}:
+        yield "cash_consideration_unresolved"
+
+
+def _iwb_sec_holding_status(
+    tickers: list[str], name: str, asset_cat: str | None, cusip: str | None, isin: str | None
+) -> tuple[str | None, str, tuple[str, ...]]:
+    reasons: list[str] = []
+    ticker = tickers[0] if len(tickers) == 1 else None
+    if ticker is None:
+        reasons.append("conflicting_ticker_identity" if tickers else "missing_ticker")
+    reasons.extend(_iwb_sec_asset_issues(name, asset_cat, cusip, isin))
+    if ticker is None or "security_identifier_evidence_not_supplied" in reasons:
+        status = "unresolved"
+    else:
+        status = "unsupported" if reasons else "resolved_equity"
+
+    # These evidence gaps apply even to resolved equities.
+    reasons.extend((
+        "event_evidence_not_supplied",
+        "terminal_price_evidence_not_supplied",
+        "corporate_action_consideration_unresolved",
+    ))
+    return ticker, status, tuple(dict.fromkeys(reasons))
+
+
 def _iwb_sec_classify_holding(holding: ET.Element) -> IwbSecHoldingRecord:
-    name_nodes = [child for child in list(holding) if _iwb_sec_local_name(child.tag) == "name"]
+    name_nodes = _iwb_sec_direct_children(holding, "name")
     if len(name_nodes) > 1:
         _iwb_sec_fail("duplicate required singleton N-PORT field: name")
     name = "".join(name_nodes[0].itertext()).strip() if name_nodes else ""
-    identifiers_nodes = [child for child in list(holding) if _iwb_sec_local_name(child.tag) == "identifiers"]
+    identifiers_nodes = _iwb_sec_direct_children(holding, "identifiers")
     if len(identifiers_nodes) > 1:
         _iwb_sec_fail("duplicate required singleton N-PORT field: identifiers")
     identifiers = identifiers_nodes[0] if identifiers_nodes else None
@@ -1842,32 +1573,7 @@ def _iwb_sec_classify_holding(holding: ET.Element) -> IwbSecHoldingRecord:
         _iwb_sec_fail("duplicate required singleton N-PORT field: isin")
     cusip = _iwb_sec_identifier_value(cusip_nodes[0]) if cusip_nodes else None
     isin = _iwb_sec_identifier_value(isin_nodes[0]) if isin_nodes else None
-    ticker_candidates: list[str] = []
-    search_roots = [node for node in (identifiers, holding) if node is not None]
-    seen_ticker_nodes: set[int] = set()
-    for root in search_roots:
-        for tickers_node in _iwb_sec_find_all(root, "tickers"):
-            for child in list(tickers_node):
-                if _iwb_sec_local_name(child.tag) != "ticker":
-                    continue
-                node_id = id(child)
-                if node_id in seen_ticker_nodes:
-                    continue
-                seen_ticker_nodes.add(node_id)
-                text = (_iwb_sec_identifier_value(child) or "").upper()
-                if text:
-                    ticker_candidates.append(text)
-        for child in list(root):
-            if _iwb_sec_local_name(child.tag) != "ticker":
-                continue
-            node_id = id(child)
-            if node_id in seen_ticker_nodes:
-                continue
-            seen_ticker_nodes.add(node_id)
-            text = (_iwb_sec_identifier_value(child) or "").upper()
-            if text:
-                ticker_candidates.append(text)
-    unique_tickers = list(dict.fromkeys(ticker_candidates))
+    tickers = _iwb_sec_holding_tickers(holding, identifiers)
     asset_cat = _iwb_sec_singleton_text(holding, "assetCat", required=False, direct_only=True)
     issuer_cat = _iwb_sec_singleton_text(holding, "issuerCat", required=False, direct_only=True)
     issuer_description = None
@@ -1877,59 +1583,8 @@ def _iwb_sec_classify_holding(holding: ET.Element) -> IwbSecHoldingRecord:
     if conditional:
         issuer_cat = conditional[0].attrib.get("issuerCat", "").strip() or None
         issuer_description = conditional[0].attrib.get("desc", "").strip() or None
-    reasons: list[str] = []
-    ticker: str | None
-    if not unique_tickers:
-        ticker = None
-        reasons.append("missing_ticker")
-    elif len(unique_tickers) > 1:
-        ticker = None
-        reasons.append("conflicting_ticker_identity")
-    else:
-        ticker = unique_tickers[0]
-    asset_upper = (asset_cat or "").strip().upper()
-    name_upper = name.upper()
-    if not asset_upper:
-        reasons.append("missing_asset_cat")
-    elif asset_upper in IWB_SEC_NON_EQUITY_ASSET_HINTS or asset_upper not in IWB_SEC_EQUITY_ASSET_CATS:
-        reasons.append(f"non_equity_or_unsupported_asset_cat:{asset_upper or 'unknown'}")
-    # Conservative identity qualification: a declared ticker plus issuer/title
-    # or opaque other ID does not supply security-code evidence for an equity.
-    if asset_upper in IWB_SEC_EQUITY_ASSET_CATS and not (
-        _iwb_sec_has_security_identifier_evidence(cusip) or _iwb_sec_has_security_identifier_evidence(isin)
-    ):
-        reasons.append("security_identifier_evidence_not_supplied")
-    if "CONTINGENT" in name_upper:
-        reasons.append("contingent_consideration_unresolved")
-    if "SPINOFF" in name_upper or "SPIN-OFF" in name_upper:
-        reasons.append("spinoff_unresolved")
-    if "CASH" in name_upper and asset_upper in {"CASH", "STIV"}:
-        reasons.append("cash_consideration_unresolved")
-    reasons.extend(
-        (
-            "event_evidence_not_supplied",
-            "terminal_price_evidence_not_supplied",
-            "corporate_action_consideration_unresolved",
-        )
-    )
-    blocking = {
-        "missing_ticker",
-        "conflicting_ticker_identity",
-        "missing_asset_cat",
-        "contingent_consideration_unresolved",
-        "spinoff_unresolved",
-        "cash_consideration_unresolved",
-        "security_identifier_evidence_not_supplied",
-    }
-    if any(reason in blocking or reason.startswith("non_equity_or_unsupported_asset_cat:") for reason in reasons):
-        if any(reason in reasons for reason in (
-            "missing_ticker", "conflicting_ticker_identity", "security_identifier_evidence_not_supplied"
-        )):
-            status = "unresolved"
-        else:
-            status = "unsupported"
-    else:
-        status = "resolved_equity"
+
+    ticker, status, reasons = _iwb_sec_holding_status(tickers, name, asset_cat, cusip, isin)
     return IwbSecHoldingRecord(
         name=name,
         ticker=ticker,
@@ -1938,7 +1593,7 @@ def _iwb_sec_classify_holding(holding: ET.Element) -> IwbSecHoldingRecord:
         asset_cat=asset_cat,
         issuer_cat=issuer_cat,
         status=status,
-        reasons=tuple(dict.fromkeys(reasons)),
+        reasons=reasons,
         currency=_iwb_sec_singleton_text(holding, "curCd", required=False, direct_only=True),
         value_usd=_iwb_sec_singleton_text(holding, "valUSD", required=False, direct_only=True),
         balance=_iwb_sec_singleton_text(holding, "balance", required=False, direct_only=True),
@@ -1951,6 +1606,43 @@ def _iwb_sec_classify_holding(holding: ET.Element) -> IwbSecHoldingRecord:
     )
 
 
+def _iwb_sec_code_conflicts(holdings: Sequence[IwbSecHoldingRecord], field: str) -> tuple[set[str], set[str]]:
+    by_ticker: dict[str, set[str]] = defaultdict(set)
+    by_code: dict[str, set[str]] = defaultdict(set)
+    for holding in holdings:
+        code = getattr(holding, field)
+        if holding.ticker and _iwb_sec_has_security_identifier_evidence(code):
+            by_ticker[holding.ticker].add(code)
+            by_code[code].add(holding.ticker)
+    return (
+        {ticker for ticker, codes in by_ticker.items() if len(codes) > 1},
+        {code for code, tickers in by_code.items() if len(tickers) > 1},
+    )
+
+
+def _iwb_sec_parse_holdings(parent: ET.Element) -> tuple[IwbSecHoldingRecord, ...]:
+    for child in parent:
+        local = _iwb_sec_local_name(child.tag)
+        if local != "invstOrSec":
+            _iwb_sec_fail(f"unrecognized invstOrSecs child: {local}")
+    if len(parent) == 0:
+        _iwb_sec_fail("N-PORT XML invstOrSecs is empty")
+    if len(_iwb_sec_find_all(parent, "invstOrSec")) != len(parent):
+        _iwb_sec_fail("malformed nested or misplaced invstOrSec placement")
+    holdings = tuple(_iwb_sec_classify_holding(node) for node in parent)
+
+    # A reused code also invalidates rows without a declared ticker.
+    cusip_conflicts, reused_cusips = _iwb_sec_code_conflicts(holdings, "cusip")
+    isin_conflicts, reused_isins = _iwb_sec_code_conflicts(holdings, "isin")
+    conflicts = cusip_conflicts | isin_conflicts
+    return tuple(
+        replace(holding, status="unresolved", reasons=(*holding.reasons, "identity_or_code_reuse_conflict"))
+        if holding.ticker in conflicts or holding.cusip in reused_cusips or holding.isin in reused_isins
+        else holding
+        for holding in holdings
+    )
+
+
 def parse_iwb_sec_nport_xml_bytes(
     raw_xml: bytes,
     *,
@@ -1959,11 +1651,11 @@ def parse_iwb_sec_nport_xml_bytes(
     """Parse an inspected field subset; this is not full N-PORT XSD validation."""
     payload = _iwb_sec_require_bytes(raw_xml, label="N-PORT XML", max_bytes=IWB_SEC_FILING_MAX_XML_BYTES)
     root = _iwb_sec_parse_xml_root(payload)
-    header = _iwb_sec_require_exact_one_direct_child(root, "headerData")
-    form_data = _iwb_sec_require_exact_one_direct_child(root, "formData")
-    series_info = _iwb_sec_require_exact_one_container(header, "seriesClassInfo")
-    gen_info = _iwb_sec_require_exact_one_direct_child(form_data, "genInfo")
-    holdings_parent = _iwb_sec_require_exact_one_direct_child(form_data, "invstOrSecs")
+    header = _iwb_sec_require_container(root, "headerData")
+    form_data = _iwb_sec_require_container(root, "formData")
+    series_info = _iwb_sec_require_container(header, "seriesClassInfo", direct=False)
+    gen_info = _iwb_sec_require_container(form_data, "genInfo")
+    holdings_parent = _iwb_sec_require_container(form_data, "invstOrSecs")
 
     cik_text = _iwb_sec_singleton_text(header, "cik")
     assert cik_text is not None
@@ -2012,72 +1704,7 @@ def parse_iwb_sec_nport_xml_bytes(
             _iwb_sec_fail("index/XML submissionType mismatch")
         if expected_index.form_type not in IWB_SEC_SUPPORTED_FORMS:
             _iwb_sec_fail(f"unsupported form type: {expected_index.form_type}")
-    holding_nodes: list[ET.Element] = []
-    for child in list(holdings_parent):
-        local = _iwb_sec_local_name(child.tag)
-        if local != "invstOrSec":
-            _iwb_sec_fail(f"unrecognized invstOrSecs child: {local}")
-        holding_nodes.append(child)
-    if not holding_nodes:
-        _iwb_sec_fail("N-PORT XML invstOrSecs is empty")
-    nested_holdings = _iwb_sec_find_all(holdings_parent, "invstOrSec")
-    if len(nested_holdings) != len(holding_nodes):
-        _iwb_sec_fail("malformed nested or misplaced invstOrSec placement")
-    holdings = tuple(_iwb_sec_classify_holding(node) for node in holding_nodes)
-    ticker_to_cusips: dict[str, set[str]] = defaultdict(set)
-    ticker_to_isins: dict[str, set[str]] = defaultdict(set)
-    cusip_to_tickers: dict[str, set[str]] = defaultdict(set)
-    isin_to_tickers: dict[str, set[str]] = defaultdict(set)
-    for holding in holdings:
-        if not holding.ticker:
-            continue
-        if _iwb_sec_has_security_identifier_evidence(holding.cusip):
-            ticker_to_cusips[holding.ticker].add(holding.cusip)
-            cusip_to_tickers[holding.cusip].add(holding.ticker)
-        if _iwb_sec_has_security_identifier_evidence(holding.isin):
-            ticker_to_isins[holding.ticker].add(holding.isin)
-            isin_to_tickers[holding.isin].add(holding.ticker)
-    conflict_tickers = {
-        symbol
-        for symbol in set(ticker_to_cusips) | set(ticker_to_isins)
-        if len(ticker_to_cusips.get(symbol, ())) > 1 or len(ticker_to_isins.get(symbol, ())) > 1
-    }
-    conflict_cusips = {value for value, symbols in cusip_to_tickers.items() if len(symbols) > 1}
-    conflict_isins = {value for value, symbols in isin_to_tickers.items() if len(symbols) > 1}
-    if conflict_tickers or conflict_cusips or conflict_isins:
-        rebuilt: list[IwbSecHoldingRecord] = []
-        for holding in holdings:
-            reasons = list(holding.reasons)
-            if (
-                (holding.ticker and holding.ticker in conflict_tickers)
-                or (holding.cusip and holding.cusip in conflict_cusips)
-                or (holding.isin and holding.isin in conflict_isins)
-            ):
-                reasons.append("identity_or_code_reuse_conflict")
-                rebuilt.append(
-                    IwbSecHoldingRecord(
-                        name=holding.name,
-                        ticker=holding.ticker,
-                        cusip=holding.cusip,
-                        isin=holding.isin,
-                        asset_cat=holding.asset_cat,
-                        issuer_cat=holding.issuer_cat,
-                        status="unresolved",
-                        reasons=tuple(dict.fromkeys(reasons)),
-                        currency=holding.currency,
-                        value_usd=holding.value_usd,
-                        balance=holding.balance,
-                        units=holding.units,
-                        percent_value=holding.percent_value,
-                        issuer_category_description=holding.issuer_category_description,
-                        issuer_identifier=holding.issuer_identifier,
-                        security_title=holding.security_title,
-                        other_identifiers=holding.other_identifiers,
-                    )
-                )
-            else:
-                rebuilt.append(holding)
-        holdings = tuple(rebuilt)
+    holdings = _iwb_sec_parse_holdings(holdings_parent)
     meta: dict[str, object] = {
         "cik": cik,
         "series_id": series_id,
@@ -2213,27 +1840,12 @@ def select_iwb_sec_filing_input_version_at_cutoff(
     return latest[0]
 
 
-def _iwb_sec_ceil_utc_second(value: datetime) -> datetime:
-    utc_value = value.astimezone(timezone.utc)
-    if utc_value.microsecond:
-        return utc_value.replace(microsecond=0) + timedelta(seconds=1)
-    return utc_value.replace(microsecond=0)
-
-
-def _iwb_sec_floor_utc_second(value: datetime) -> datetime:
-    return value.astimezone(timezone.utc).replace(microsecond=0)
-
-
 def _iwb_sec_mss_observation_available_at(observed_at: datetime) -> str:
-    """Convert observation time to MSS second-resolution UTC without rounding earlier."""
-    observed = _iwb_sec_require_aware(observed_at, "observed_at")
-    return _iwb_sec_ceil_utc_second(observed).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _iwb_sec_mss_decision_at(decision_at: datetime) -> str:
-    """Floor decision precision for MSS seconds; never ceil a decision later."""
-    deadline = _iwb_sec_require_aware(decision_at, "decision_at")
-    return _iwb_sec_floor_utc_second(deadline).strftime("%Y-%m-%dT%H:%M:%SZ")
+    """Round observations up to MSS seconds to avoid early availability."""
+    observed = _iwb_sec_require_aware(observed_at, "observed_at").astimezone(timezone.utc)
+    if observed.microsecond:
+        observed = observed.replace(microsecond=0) + timedelta(seconds=1)
+    return observed.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _iwb_sec_lazy_mss():
@@ -2257,8 +1869,7 @@ def _iwb_sec_require_bridgeable_membership(version: IwbSecFilingInputVersion) ->
     """
     if not version.holdings:
         _iwb_sec_fail("canonical bridge rejected: empty holdings")
-    blocking = [holding for holding in version.holdings if holding.status != "resolved_equity"]
-    if blocking:
+    if any(holding.status != "resolved_equity" for holding in version.holdings):
         _iwb_sec_fail(
             "canonical bridge rejected: unresolved/unsupported/identity-conflicting membership rows present"
         )
@@ -2325,10 +1936,10 @@ def validate_iwb_sec_universe_snapshot_for_decision(
         available_at = datetime.strptime(available_text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except ValueError as exc:
         raise IwbSecFilingAdapterError("invalid universe snapshot available_at") from exc
-    decision_floor = _iwb_sec_floor_utc_second(deadline)
+    decision_floor = deadline.astimezone(timezone.utc).replace(microsecond=0)
     if available_at > decision_floor:
         _iwb_sec_fail("universe snapshot was unavailable at decision time")
-    return validate_for_decision(snapshot, decision_at=_iwb_sec_mss_decision_at(deadline))
+    return validate_for_decision(snapshot, decision_at=decision_floor.strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
 def iwb_sec_universe_rows_for_ues(
