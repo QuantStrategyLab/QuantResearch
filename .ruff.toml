@@ -11,9 +11,7 @@ max-complexity = 15
 
 [lint.per-file-ignores]
 "scripts/**/*.py" = ["B009", "B023", "B904", "B905", "C901"]
-"src/quant_research/global_etf_offensive_rotation_research.py" = ["C901"]
 "src/quant_research/lifecycle/soxl_pit_regime_component_producer.py" = ["C901"]
-"src/quant_research/lifecycle/soxl_promotion_runner.py" = ["B905", "C901"]
 "src/quant_research/lifecycle/tqqq_evidence_risk_mandate.py" = ["C901"]
 "src/quant_research/lifecycle/tqqq_promotion_runner.py" = ["B905", "C901"]
 "src/quant_research/mega_cap_leader_rotation_concentration_variants.py" = ["B009", "C901"]
