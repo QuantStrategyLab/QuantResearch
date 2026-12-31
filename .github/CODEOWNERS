@@ -3,5 +3,3 @@
 # Risk-sensitive changes require the repository owner.
 /.github/CODEOWNERS @Pigbibi
 /.github/workflows/ @Pigbibi
-/src/quant_research/lifecycle/tqqq_evidence_risk_mandate.py @Pigbibi
-/src/quant_research/mega_cap_leader_rotation_frequency_risk_research.py @Pigbibi
