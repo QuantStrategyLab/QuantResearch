@@ -51,9 +51,9 @@ cost?
      return, independently of whether its twin qualifies;
    - anything else is reported to the Owner, and no strategy is changed by this study.
 
-## Running
+## Status
 
-`.github/workflows/small-account-cost-comparison.yml` (manual dispatch) runs
-`quant_research.research.small_account_cost_comparison` and writes the report
-to the run summary and a 30-day artifact. The result is evidence for the three-tier
-selector and the capital ladder; it does not authorize any live change.
+The study is closed. Its workflow (`small-account-cost-comparison.yml`) and its module
+(`quant_research.research.small_account_cost_comparison`) were removed with the finished
+research code and remain available in the Git history. The rules above are kept as the
+dated pre-registration. The study does not authorize any live change.
