@@ -5,7 +5,7 @@ Rules for AI assistants and maintainers in `QuantResearch`. Reusable PR governan
 ## What this repository is
 
 US equity snapshot and evidence pipeline: feature snapshots, ranking pools,
-backtest summaries and promotion evidence for snapshot-backed US runtimes. It
+shadow records and monthly research records for US strategies. It
 places no trades and does not make an artifact live-ready by itself.
 
 ## Stack
@@ -16,12 +16,12 @@ inputs live under `config/` and `docs/research/`.
 ## Layout
 
 - `src/quant_research/` — pipeline, artifact and research code.
-- `scripts/` — publication, review and record entry points.
+- `scripts/` — publication, shadow and record entry points.
 - `docs/` — artifact contract, operations and research documentation.
 - `docs/research/` — frozen research baselines and contracts.
 - `config/` — market data settings, research mandates and frozen candidates.
 - `data/` — tracked placeholders; input and output are ignored.
-- `tests/` — pipeline, contract and research-replay tests.
+- `tests/` — pipeline, contract and record tests.
 
 ## Local checks
 
@@ -35,7 +35,7 @@ PYTHONPATH=src lint-imports
 python -m pytest -q
 ```
 
-CI also runs an isolated locked TQQQ runtime check. Research workflows that read real market data are not local checks.
+Research workflows that read real market data are not local checks.
 
 Organization documentation rules run in CI via `QuantStrategyLab/.github/.github/workflows/docs-acceptance.yml` (`Documentation check`), or offline with a sibling `QuantStrategyLab/.github` checkout (`git clone https://github.com/QuantStrategyLab/.github ../.github && python3 ../.github/scripts/check_style.py --root . --phase 2`).
 

@@ -3,7 +3,6 @@
 The [profile registry](../src/quant_research/contracts.py) defines
 file names and contract versions. The scheduled profiles are
 `global_etf_rotation` and `russell_top50_leader_rotation`.
-The package also registers `new_r1000_residual_strength_20` for local builds.
 
 ## Files
 
@@ -33,7 +32,7 @@ point-in-time availability.
 
 ## Publication
 
-`useq publish-snapshot-artifacts` prints a plan by default. Execution requires
+`python scripts/publish_snapshot_artifacts.py` prints a plan by default. Execution requires
 `--execute` and one of these modes.
 
 - With `--candidate-prefix`, the publisher copies the files to the candidate

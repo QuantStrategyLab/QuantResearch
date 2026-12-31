@@ -1,14 +1,17 @@
 [importlinter]
 root_package = quant_research
+include_external_packages = True
 
-[importlinter:contract:core_no_cli]
-name = Core contracts, artifacts, pipelines, research, and lifecycle must not import CLI
+[importlinter:contract:records_stay_independent]
+name = Research rules used by the platforms must not import the snapshot pipeline
 type = forbidden
 source_modules =
-    quant_research.contracts
-    quant_research.artifacts
-    quant_research.pipelines
-    quant_research.research
-    quant_research.lifecycle
+    quant_research.research.futures_trend
+    quant_research.research.intraday_engine
+    quant_research.research.intraday_noise_area
+    quant_research.research.intraday_orders
+    quant_research.market_data
 forbidden_modules =
-    quant_research.cli
+    quant_research.pipelines
+    quant_research.publish
+    quant_strategies
