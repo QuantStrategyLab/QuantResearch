@@ -1,7 +1,7 @@
 # QuantResearch
 
-This repository builds research snapshots, shadow records and review reports
-for one software-managed portfolio. It also supplies the intraday signal and
+This repository builds research snapshots, shadow records and monthly research
+records for one software-managed portfolio. It also supplies the intraday signal and
 order-state engine used by the LongBridge adapter.
 
 ## Portfolio and responsibilities
@@ -31,7 +31,6 @@ python -m pip install -e '.[test]' 'ruff==0.15.9' import-linter
 python -m ruff check .
 PYTHONPATH=src lint-imports
 python -m pytest -q
-useq --help
 ```
 
 Build a snapshot using only generated prices and holdings. The final command
@@ -41,10 +40,10 @@ validates the files and prints a copy plan without uploading anything.
 profile=russell_top50_leader_rotation
 sample=$(mktemp -d "${TMPDIR:-.}/snapshot.XXXXXXXX")
 python scripts/write_sample_input_data.py --profile "$profile" --output-dir "$sample/in"
-useq build-russell-top50-leader-rotation-snapshot \
+python scripts/build_russell_top50_leader_rotation_snapshot.py \
   --prices "$sample/in/prices.csv" --universe "$sample/in/universe.csv" \
   --output-dir "$sample/out"
-useq publish-snapshot-artifacts --profile "$profile" \
+python scripts/publish_snapshot_artifacts.py --profile "$profile" \
   --artifact-dir "$sample/out" --gcs-prefix 'gs://<bucket>/sample'
 ```
 

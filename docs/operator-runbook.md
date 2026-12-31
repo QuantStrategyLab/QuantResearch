@@ -31,14 +31,7 @@ calendar month. Check the [manifest fields](artifact-contract.md#validation),
 the last successful input refresh and the publication window. A skipped build
 does not refresh the published snapshot.
 
-## Review evidence
-
-[Monthly Snapshot Review](../.github/workflows/monthly_review.yml) runs after
-successful snapshot workflows or by manual dispatch. It selects snapshots
-per profile. The optional `source_run_id` selects ancillary evidence and
-`report_month` takes `YYYY-MM`. Check coverage before interpreting health,
-decay and promotion results. The workflow builds a report bundle and posts
-the review input to a GitHub issue. It cannot change a lane or release orders.
+## Monthly records
 
 The [monthly forward records](intraday-market-data.md#monthly-records) run
-independently of snapshot review.
+independently of snapshot publication.
