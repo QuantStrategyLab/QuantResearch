@@ -238,6 +238,8 @@ def _returns(series, day, base, slow):
     series["base"][day] = change
     series["slow"][day] = prod(t.factor() for t in slow) - 1
     series["extra_1bp"][day] = prod(t.factor(0.0001) for t in base) - 1
+    # A cash account buys with settled money only, so the whole sleeve trades once a day.
+    series["settled_cash"][day] = prod(t.factor() for t in base[:1]) - 1
     for direction, name in ((1, "long"), (-1, "short")):
         series[name][day] = prod(t.factor() for t in base if t.position.direction == direction) - 1
 
@@ -448,7 +450,7 @@ def _record_sessions(reader, cutoff):
 
 
 def _record_summary(series, spreads, counts, coverage):
-    stats = {key: _record_stats(series[key]) for key in ("base", "slow", "extra_1bp", "long", "short")}
+    stats = {key: _record_stats(series[key]) for key in ("base", "slow", "extra_1bp", "settled_cash", "long", "short")}
     means = {
         symbol: fmean(side for sides in years.values() for side in sides) if years else None
         for symbol, years in spreads.items()

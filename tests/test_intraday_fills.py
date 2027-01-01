@@ -1,5 +1,6 @@
 """Synthetic execution, performance and pass-table checks."""
 
+from collections import defaultdict
 from datetime import date, time
 from math import sqrt
 from types import SimpleNamespace
@@ -149,6 +150,20 @@ def test_each_gate_fails_alone_and_invalid_overrides(criterion, scenario, field,
     assert result["verdict"] == "FAIL"
     assert [k for k, v in result["criteria"].items() if not v] == [criterion]
     assert study.pass_table(metrics, years, 6)["verdict"] == "INVALID"
+
+
+def test_settled_cash_keeps_the_first_trade_of_a_day():
+    def trade(bid):
+        quote = SimpleNamespace(ask=100, bid=99)
+        return study.Trade(study.Position(1, "TQQQ", None, quote), bid, quote)
+
+    series = defaultdict(dict)
+    day = date(2027, 1, 4)
+    study._returns(series, day, [trade(110), trade(90)], [])
+    study._returns(series, date(2027, 1, 5), [], [])
+    assert series["settled_cash"][day] == pytest.approx(1.1 * (1 - study.SALE_FEE) - 1)
+    assert series["base"][day] < 0 < series["settled_cash"][day]
+    assert series["settled_cash"][date(2027, 1, 5)] == 0
 
 
 def test_subseries_calendar_boundaries_and_removal_of_best_ten():

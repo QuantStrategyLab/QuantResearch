@@ -18,7 +18,9 @@ pair feeds the monthly intraday record. The workflow retains
 The [signal rule](../src/quant_research/research/intraday_noise_area.py)
 uses completed minutes, prior sessions and volume-weighted average price.
 The study buys at the ask and sells at the bid. It compares base fills
-with slower fills and higher costs. Missing entries can be skipped.
+with slower fills and higher costs. The `settled_cash` series keeps only the
+first trade of a day, because a cash account cannot reuse unsettled sale
+proceeds. Compare PAPER with this series. Missing entries can be skipped.
 A missed exit triggers further exit checks and can incur a penalty.
 
 ## Monthly records
